@@ -4,7 +4,13 @@ namespace PlayerDlna.Playback;
 
 public sealed class VlcPlayerHost : IDisposable
 {
+    // After a seek VLC keeps announcing the old position until the seek is performed. Progress
+    // reports that far from the target are dropped for this long, or until the player gets close.
+    private static readonly TimeSpan SeekSettleWindow = TimeSpan.FromSeconds(5);
+    private const long SeekSettleToleranceMs = 3000;
+
     private readonly object _initLock = new();
+    private readonly object _stateLock = new();
     private readonly System.Timers.Timer _diagnosticsTimer;
     private readonly object _diagnosticsLock = new();
     private LibVLC? _libVlc;
@@ -29,6 +35,10 @@ public sealed class VlcPlayerHost : IDisposable
     private bool _stoppedAfterEnd;
     private int _playbackOperationVersion;
     private int _hasActiveVideo;
+    private bool _pauseWhenPlaying;
+    private int _lastBufferingStep = -1;
+    private long? _pendingSeekTargetMs;
+    private DateTime _seekSettleDeadlineUtc;
 
     public event Action<string>? Log;
     public event Action<PlayerPlaybackState>? PlaybackStateChanged;
@@ -49,6 +59,9 @@ public sealed class VlcPlayerHost : IDisposable
     public PlaybackDiagnosticsSnapshot LastDiagnostics => _lastDiagnostics;
     public PlaybackProgressSnapshot LastProgress => _lastProgress;
     public int Volume => _volume;
+    // Single source of truth for "what is playing right now"; the UPnP transport state and the UI
+    // both derive from it.
+    public PlayerPlaybackState State => _playbackState;
 
     public VlcPlayerHost()
     {
@@ -104,11 +117,27 @@ public sealed class VlcPlayerHost : IDisposable
         };
         mediaPlayer.Buffering += (_, e) =>
         {
+            // One log line per 20 % instead of one per percent.
+            var step = (int)Math.Clamp(e.Cache, 0, 100) / 20;
+            if (step == _lastBufferingStep)
+                return;
+
+            _lastBufferingStep = step;
             Log?.Invoke($"VLC buffering {e.Cache:F0}%");
-            PublishPlaybackState(PlayerPlaybackState.Buffering);
+
+            // VLC also reports buffering while an item is already playing (right after the start
+            // and around seeks). The transport state stays PLAYING then: UPnP has no "buffering"
+            // state, and controllers would otherwise sit on TRANSITIONING long after the video runs.
+            if (_playbackState is not (PlayerPlaybackState.Playing or PlayerPlaybackState.Paused))
+                PublishPlaybackState(PlayerPlaybackState.Buffering);
         };
         mediaPlayer.TimeChanged += (_, e) =>
         {
+            // VLC reports 0 once more while tearing the input down; that would pull the controller's
+            // progress bar back to the start right after the media ended or was stopped.
+            if (_playbackState is PlayerPlaybackState.Ended or PlayerPlaybackState.Stopped or PlayerPlaybackState.Idle)
+                return;
+
             PublishProgress(e.Time, mediaPlayer.Length, mediaPlayer.IsSeekable, mediaPlayer.CanPause);
         };
         mediaPlayer.LengthChanged += (_, e) =>
@@ -125,6 +154,19 @@ public sealed class VlcPlayerHost : IDisposable
             PublishPlaybackState(PlayerPlaybackState.Playing);
             PublishProgress(mediaPlayer.Time, mediaPlayer.Length, mediaPlayer.IsSeekable, mediaPlayer.CanPause);
             StartDiagnostics();
+
+            if (_pauseWhenPlaying)
+            {
+                _pauseWhenPlaying = false;
+                try
+                {
+                    mediaPlayer.SetPause(true);
+                }
+                catch (Exception ex)
+                {
+                    Log?.Invoke($"VLC deferred pause failed: {ex.Message}");
+                }
+            }
         };
         mediaPlayer.Paused += (_, _) =>
         {
@@ -185,73 +227,123 @@ public sealed class VlcPlayerHost : IDisposable
         _currentUrl = url;
         _currentMetaData = metaData;
         _hasLoggedSeekability = false;
+        _pauseWhenPlaying = false;
+        _lastBufferingStep = -1;
+        _pendingSeekTargetMs = null;
         ResetDiagnostics();
         SelectPlaybackPath(url, metaData);
 
-        var player = EnsureInitialized();
-        var libVlc = _libVlc!;
-
         var playbackUrl = _currentPlaybackUrl ?? url;
-        using var media = new Media(libVlc, new Uri(playbackUrl));
-        foreach (var option in GetProfileOptions(_playbackProfile))
-            media.AddOption(option);
-
-        Log?.Invoke($"VLC source URL: {url}");
-        Log?.Invoke($"VLC playback URL: {playbackUrl}");
-        Log?.Invoke($"VLC playback profile: {_playbackProfile}");
-        UpdateHasActiveVideo(false);
-        player.Play(media);
-    }
-
-    public void ResumeOrReplay()
-    {
-        if (IsPaused)
+        Media media;
+        try
         {
-            Volatile.Read(ref _mediaPlayer)?.SetPause(false);
+            var player = EnsureInitialized();
+            media = new Media(_libVlc!, new Uri(playbackUrl));
+        }
+        catch (Exception ex)
+        {
+            Log?.Invoke($"VLC failed to open '{playbackUrl}': {ex.Message}");
+            PublishPlaybackState(PlayerPlaybackState.Error);
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(_currentUrl))
+        using (media)
         {
-            if (_playbackState is PlayerPlaybackState.Ended or PlayerPlaybackState.Error)
+            foreach (var option in GetProfileOptions(_playbackProfile))
+                media.AddOption(option);
+
+            Log?.Invoke($"VLC source URL: {url}");
+            Log?.Invoke($"VLC playback URL: {playbackUrl}");
+            Log?.Invoke($"VLC playback profile: {_playbackProfile}");
+            UpdateHasActiveVideo(false);
+
+            // Announce the transition now instead of waiting for VLC's Opening event, so a
+            // controller polling right after SetAVTransportURI never sees the previous item.
+            PublishPlaybackState(PlayerPlaybackState.Opening);
+            try
             {
-                if (_playbackState == PlayerPlaybackState.Ended && _stoppedAfterEnd)
-                {
-                    Log?.Invoke("VLC replay starting from prepared stopped state");
-                    Play(_currentUrl, _currentMetaData);
-                    return;
-                }
+                Volatile.Read(ref _mediaPlayer)?.Play(media);
+            }
+            catch (Exception ex)
+            {
+                Log?.Invoke($"VLC refused to start playback: {ex.Message}");
+                PublishPlaybackState(PlayerPlaybackState.Error);
+            }
+        }
+    }
 
-                _pendingReplayUrl = _currentUrl;
-                _pendingReplayMetaData = _currentMetaData;
-                _replayAfterStop = true;
-                Interlocked.Increment(ref _playbackOperationVersion);
-                Log?.Invoke("VLC replay requested after stop");
+    // The UPnP Play action: resumes a paused item, replays one that ended, or starts the loaded
+    // media. An item that is already opening or playing is left alone, so controllers that send
+    // SetAVTransportURI followed by Play do not open the media twice.
+    public bool Play()
+    {
+        if (!HasMedia)
+            return false;
 
-                try
+        switch (_playbackState)
+        {
+            case PlayerPlaybackState.Opening:
+            case PlayerPlaybackState.Buffering:
+            case PlayerPlaybackState.Playing:
+                _pauseWhenPlaying = false;
+                return true;
+        }
+
+        if (IsPaused && _playbackState is not (PlayerPlaybackState.Ended or PlayerPlaybackState.Error or PlayerPlaybackState.Stopped))
+        {
+            Volatile.Read(ref _mediaPlayer)?.SetPause(false);
+            return true;
+        }
+
+        if (_playbackState == PlayerPlaybackState.Ended && !_stoppedAfterEnd)
+        {
+            // The stop following the end of the media is still pending: wait for it, then replay.
+            _pendingReplayUrl = _currentUrl;
+            _pendingReplayMetaData = _currentMetaData;
+            _replayAfterStop = true;
+            Interlocked.Increment(ref _playbackOperationVersion);
+            Log?.Invoke("VLC replay requested after stop");
+
+            try
+            {
+                if (Volatile.Read(ref _mediaPlayer) is { } player)
                 {
-                    if (Volatile.Read(ref _mediaPlayer) is { } player)
-                    {
-                        player.Stop();
-                        ScheduleReplayFallback();
-                    }
-                    else
-                    {
-                        _replayAfterStop = false;
-                        Play(_currentUrl, _currentMetaData);
-                    }
+                    player.Stop();
+                    ScheduleReplayFallback();
                 }
-                catch (Exception ex)
+                else
                 {
-                    Log?.Invoke($"VLC stop before replay failed: {ex.Message}");
                     _replayAfterStop = false;
-                    Play(_currentUrl, _currentMetaData);
+                    TryPlay(_currentUrl!, _currentMetaData);
                 }
-
-                return;
+            }
+            catch (Exception ex)
+            {
+                Log?.Invoke($"VLC stop before replay failed: {ex.Message}");
+                _replayAfterStop = false;
+                TryPlay(_currentUrl!, _currentMetaData);
             }
 
-            Play(_currentUrl, _currentMetaData);
+            return true;
+        }
+
+        if (_playbackState == PlayerPlaybackState.Ended)
+            Log?.Invoke("VLC replay starting from prepared stopped state");
+
+        TryPlay(_currentUrl!, _currentMetaData);
+        return true;
+    }
+
+    private void TryPlay(string url, string? metaData)
+    {
+        try
+        {
+            Play(url, metaData);
+        }
+        catch (Exception ex)
+        {
+            Log?.Invoke($"VLC failed to start playback: {ex.Message}");
+            PublishPlaybackState(PlayerPlaybackState.Error);
         }
     }
 
@@ -298,21 +390,54 @@ public sealed class VlcPlayerHost : IDisposable
 
     public void Stop()
     {
+        var wasEnded = _playbackState == PlayerPlaybackState.Ended;
         Interlocked.Increment(ref _playbackOperationVersion);
         _replayAfterStop = false;
         _pendingReplayUrl = null;
         _pendingReplayMetaData = null;
         _stopAfterEndInProgress = false;
         _stoppedAfterEnd = false;
+        _pauseWhenPlaying = false;
+        _pendingSeekTargetMs = null;
         UpdateHasActiveVideo(false);
         Volatile.Read(ref _mediaPlayer)?.Stop();
         StopRelay();
+
+        // VLC raises no Stopped event when nothing was playing, so the stop is reported here as
+        // well. The "ended" state is kept because the UI and the replay logic build on it.
+        if (!wasEnded && _playbackState != PlayerPlaybackState.Stopped)
+            PublishPlaybackState(PlayerPlaybackState.Stopped);
     }
 
-    public void Pause()
+    // Returns false when the current media cannot be paused, so the controller gets an error
+    // instead of being told "paused" while the video keeps playing.
+    public bool Pause()
     {
-        if (Volatile.Read(ref _mediaPlayer) is { CanPause: true } player)
-            player.SetPause(true);
+        if (_playbackState == PlayerPlaybackState.Paused && IsPaused)
+            return true;
+
+        var player = Volatile.Read(ref _mediaPlayer);
+        if (player is null)
+            return false;
+
+        if (!IsPlaying)
+        {
+            // The input is still opening or buffering and cannot be paused yet; keep the request
+            // until playback has started.
+            if (_playbackState is PlayerPlaybackState.Opening or PlayerPlaybackState.Buffering)
+            {
+                _pauseWhenPlaying = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!player.CanPause)
+            return false;
+
+        player.SetPause(true);
+        return true;
     }
 
     public int SetVolume(int volume)
@@ -342,7 +467,12 @@ public sealed class VlcPlayerHost : IDisposable
 
         var bounded = Math.Clamp(positionMs, 0, length);
         player.Time = bounded;
-        PublishProgress(player.Time, length, player.IsSeekable, player.CanPause);
+
+        // Report the target right away: VLC keeps announcing the old position for a moment while
+        // the seek is performed, which would make the controller's progress bar jump back and forth.
+        _pendingSeekTargetMs = bounded;
+        _seekSettleDeadlineUtc = DateTime.UtcNow + SeekSettleWindow;
+        PublishProgressCore(bounded, length, player.IsSeekable, player.CanPause);
         Log?.Invoke($"VLC seek requested: {PlaybackProgressSnapshot.FormatMilliseconds(bounded)}");
         return true;
     }
@@ -353,11 +483,13 @@ public sealed class VlcPlayerHost : IDisposable
             return;
 
         if (IsPlaying)
+        {
             Pause();
-        else if (IsPaused)
-            Volatile.Read(ref _mediaPlayer)?.SetPause(false);
+        }
         else
-            ResumeOrReplay();
+        {
+            Play();
+        }
     }
 
     public void Dispose()
@@ -512,7 +644,11 @@ public sealed class VlcPlayerHost : IDisposable
 
     private void PublishPlaybackState(PlayerPlaybackState state)
     {
-        _playbackState = state;
+        lock (_stateLock)
+        {
+            _playbackState = state;
+        }
+
         PlaybackStateChanged?.Invoke(state);
     }
 
@@ -539,11 +675,25 @@ public sealed class VlcPlayerHost : IDisposable
         _ = Task.Run(() =>
         {
             Log?.Invoke("VLC replay starting after stopped event");
-            Play(url, metaData);
+            TryPlay(url, metaData);
         });
     }
 
     private void PublishProgress(long positionMs, long durationMs, bool isSeekable, bool canPause)
+    {
+        if (_pendingSeekTargetMs is { } seekTarget)
+        {
+            var settled = Math.Abs(positionMs - seekTarget) <= SeekSettleToleranceMs;
+            if (!settled && DateTime.UtcNow < _seekSettleDeadlineUtc)
+                return;
+
+            _pendingSeekTargetMs = null;
+        }
+
+        PublishProgressCore(positionMs, durationMs, isSeekable, canPause);
+    }
+
+    private void PublishProgressCore(long positionMs, long durationMs, bool isSeekable, bool canPause)
     {
         var snapshot = new PlaybackProgressSnapshot(
             Math.Max(positionMs, 0),

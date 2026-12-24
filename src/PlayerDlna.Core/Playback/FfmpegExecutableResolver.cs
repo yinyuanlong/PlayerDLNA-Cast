@@ -2,7 +2,7 @@ using System.IO;
 
 namespace PlayerDlna.Playback;
 
-internal static class FfmpegExecutableResolver
+public static class FfmpegExecutableResolver
 {
     private const string PathEnvironmentVariable = "PLAYERDLNA_FFMPEG_PATH";
 

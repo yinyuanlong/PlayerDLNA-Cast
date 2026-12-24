@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using PlayerDlna.AirPlay;
 using PlayerDlna.Dlna;
@@ -9,6 +10,8 @@ namespace PlayerDlna;
 
 public partial class App : Application
 {
+    private const int MaxUiExceptionsPerMinute = 20;
+
     private DmrDevice? _device;
     private VlcPlayerHost? _playerHost;
     private AirPlaySidecarService? _airPlaySidecar;
@@ -16,6 +19,7 @@ public partial class App : Application
     private AppSettingsStore? _settingsStore;
     private FileLog? _fileLog;
     private SingleInstanceGuard? _singleInstance;
+    private readonly Queue<DateTime> _uiExceptionTimes = new();
     private int _isExiting;
     private int _exitCleanupCompleted;
 
@@ -31,6 +35,9 @@ public partial class App : Application
 
         var diagnostics = DiagnosticsOptions.FromStartupArgs(e.Args);
         _fileLog = diagnostics.EnableFileLog ? new FileLog() : null;
+        WriteLog($"PlayerDlna {ApplicationInfo.Version} starting on {Environment.OSVersion} (args: {string.Join(' ', e.Args)})");
+        InstallCrashHandling();
+
         _device = new DmrDevice(diagnostics: diagnostics);
         _playerHost = new VlcPlayerHost();
         _ = _playerHost.InitializeAsync();
@@ -45,10 +52,16 @@ public partial class App : Application
             _airPlaySidecar.Log += WriteLog;
         }
         _playerHost.ProgressUpdated += snapshot => _device.UpdatePlaybackProgress(snapshot);
-        _playerHost.PlaybackStateChanged += state => _device.UpdateTransportState(MapTransportState(state));
+
+        // The player is the single source of truth: its state is mirrored into the UPnP transport
+        // state, and a failed playback is reported as an error to the controller.
+        _device.TransportStateSource = () => MapTransportState(_playerHost.State);
+        _playerHost.PlaybackStateChanged += state => _device.UpdateTransportState(
+            MapTransportState(state),
+            state == PlayerPlaybackState.Error ? "ERROR_OCCURRED" : "OK");
         _playerHost.VolumeChanged += volume => _device.UpdateVolume(volume);
 
-        _device.PlayRequested += () => _playerHost.ResumeOrReplay();
+        _device.PlayRequested += () => _playerHost.Play();
         _device.PauseRequested += () => _playerHost.Pause();
         _device.StopRequested += () => _playerHost.Stop();
         _device.SeekRequested += (_, target) => TrySeekToTarget(target);
@@ -89,6 +102,40 @@ public partial class App : Application
     private void OnActivationRequested()
     {
         Dispatcher.BeginInvoke(new Action(() => (MainWindow as MainWindow)?.ActivateFromBackground()));
+    }
+
+    // Keeps the receiver alive: an exception in a UI operation is logged and swallowed. Only when
+    // they arrive in a storm is the app allowed to terminate, because then the UI is broken beyond
+    // repair and the crash restart takes over.
+    private void InstallCrashHandling()
+    {
+        CrashGuard.Install(WriteLog, () =>
+        {
+            var guard = _singleInstance;
+            _singleInstance = null;
+            guard?.Dispose();
+        });
+
+        DispatcherUnhandledException += (_, e) =>
+        {
+            try
+            {
+                WriteLog($"UNHANDLED UI EXCEPTION: {e.Exception}");
+            }
+            catch
+            {
+            }
+
+            var now = DateTime.UtcNow;
+            lock (_uiExceptionTimes)
+            {
+                while (_uiExceptionTimes.Count > 0 && now - _uiExceptionTimes.Peek() > TimeSpan.FromMinutes(1))
+                    _uiExceptionTimes.Dequeue();
+
+                _uiExceptionTimes.Enqueue(now);
+                e.Handled = _uiExceptionTimes.Count <= MaxUiExceptionsPerMinute;
+            }
+        };
     }
 
     private void BeginExitWatchdog()
@@ -134,7 +181,9 @@ public partial class App : Application
             !int.TryParse(parts[1], out var minutes))
             return false;
 
-        if (!double.TryParse(parts[2], out var seconds))
+        // Controllers send UPnP times as H:MM:SS with a dot as decimal separator regardless of the
+        // local culture, so the seconds must not be parsed with the system's number format.
+        if (!double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
             return false;
 
         milliseconds = (long)TimeSpan.FromHours(hours).TotalMilliseconds

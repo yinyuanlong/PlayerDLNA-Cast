@@ -88,9 +88,11 @@ public class RenderingControlService : IUpnpService
 
     private Dictionary<string, string> ListPresets()
     {
+        // The response element name must match the SCPD argument (CurrentPresetNameList), not the
+        // backing state variable.
         return new Dictionary<string, string>
         {
-            ["PresetNameList"] = "FactoryDefaults"
+            ["CurrentPresetNameList"] = "FactoryDefaults"
         };
     }
 
@@ -106,9 +108,6 @@ public class RenderingControlService : IUpnpService
             ["Mute"] = _mute ? "1" : "0",
             ["Volume"] = _volume.ToString(),
             ["PresetNameList"] = "FactoryDefaults",
-            ["A_ARG_TYPE_Channel"] = "Master",
-            ["A_ARG_TYPE_InstanceID"] = "0",
-            ["A_ARG_TYPE_PresetName"] = "FactoryDefaults"
         };
     }
 

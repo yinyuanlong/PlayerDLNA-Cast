@@ -166,7 +166,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void Play()
     {
-        _playerHost.ResumeOrReplay();
+        _playerHost.Play();
     }
 
     [RelayCommand]
@@ -445,7 +445,7 @@ public partial class MainViewModel : ObservableObject
             return new ShortcutFeedback("\uE769", UiText.OsdPaused);
         }
 
-        _playerHost.ResumeOrReplay();
+        _playerHost.Play();
         return new ShortcutFeedback("\uE768", UiText.OsdPlaying);
     }
 

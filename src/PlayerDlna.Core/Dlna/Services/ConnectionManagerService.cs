@@ -103,13 +103,6 @@ public class ConnectionManagerService : IUpnpService
             ["SourceProtocolInfo"] = "",
             ["SinkProtocolInfo"] = SinkProtocolInfo,
             ["CurrentConnectionIDs"] = _currentConnectionIds,
-            ["A_ARG_TYPE_ConnectionStatus"] = "OK",
-            ["A_ARG_TYPE_ConnectionManager"] = "",
-            ["A_ARG_TYPE_Direction"] = "Input",
-            ["A_ARG_TYPE_ProtocolInfo"] = _currentProtocolInfo,
-            ["A_ARG_TYPE_ConnectionID"] = "0",
-            ["A_ARG_TYPE_AVTransportID"] = "0",
-            ["A_ARG_TYPE_RcsID"] = "0"
         };
     }
 

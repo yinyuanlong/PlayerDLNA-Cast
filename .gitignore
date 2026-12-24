@@ -18,7 +18,8 @@ obj/
 /third_party/uxplay/*
 !/third_party/uxplay/README.md
 !/third_party/uxplay/.gitkeep
-/tools/
+/tools/*
+!/tools/ControllerSim/
 
 .codex_tmp/
 

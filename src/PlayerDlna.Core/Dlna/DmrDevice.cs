@@ -24,6 +24,9 @@ public class DmrDevice : IDisposable
     private static readonly TimeSpan MaxRetryInterval = TimeSpan.FromSeconds(60);
     // Floor between two rebuilds of a running service so a flapping adapter cannot make it restart endlessly.
     private static readonly TimeSpan MinRestartInterval = TimeSpan.FromSeconds(10);
+    // State changes arrive in bursts (SetAVTransportURI, Play, the first progress report). They are
+    // coalesced so a controller receives one NOTIFY with the latest state per burst.
+    private static readonly TimeSpan StateNotificationDelay = TimeSpan.FromMilliseconds(150);
 
     private readonly AVTransportService _avTransport = new();
     private readonly RenderingControlService _renderingControl = new();
@@ -33,11 +36,15 @@ public class DmrDevice : IDisposable
     private readonly object _lifecycleLock = new();
     private readonly object _notificationLock = new();
     private readonly Queue<Action> _pendingNotifications = new();
+    private readonly object _stateNotificationLock = new();
+    private readonly HashSet<string> _dirtyServices = new(StringComparer.Ordinal);
     private HttpServer? _httpServer;
     private SsdpPublisher? _ssdpPublisher;
     private CancellationTokenSource? _recoveryCts;
     private DmrServiceState _state = DmrServiceState.Stopped;
     private string? _rebuildReason;
+    private string _lastLoggedTransportState = "";
+    private bool _stateNotificationFlushRunning;
     private TimeSpan _retryInterval = MinRetryInterval;
     private DateTime _lastStartUtc = DateTime.MinValue;
     private bool _started;
@@ -53,17 +60,23 @@ public class DmrDevice : IDisposable
     public event Action<string, string>? UriReceived;
     public event Action<string>? TransportStateChanged;
     public event Action<DmrServiceState>? ServiceStateChanged;
-    public event Action? PlayRequested;
-    public event Action? PauseRequested;
+    public event Func<bool>? PlayRequested;
+    public event Func<bool>? PauseRequested;
     public event Action? StopRequested;
     public event Func<string, string, bool>? SeekRequested;
     public event Func<int, bool>? VolumeRequested;
     public event Func<bool, bool>? MuteRequested;
 
+    // Maps the player's current state to a UPnP transport state (PLAYING, PAUSED_PLAYBACK, ...).
+    // The AVTransport service uses it to re-synchronize when a requested transition is not
+    // confirmed by a player event.
+    public Func<string?>? TransportStateSource { get; set; }
+
     public string Uuid => _uuid;
     public string FriendlyName => _friendlyName;
     public string? IpAddress => _httpServer?.IpAddress;
     public int? Port => _httpServer?.Port;
+    public DmrServiceState ServiceState => _state;
 
     public DmrDevice(string? friendlyName = null, int port = 9199, DiagnosticsOptions? diagnostics = null)
     {
@@ -81,6 +94,7 @@ public class DmrDevice : IDisposable
         _soapHandler.RegisterService(_renderingControl);
         _soapHandler.RegisterService(_connectionManager);
 
+        _avTransport.TransportStateSource = () => TransportStateSource?.Invoke();
         _avTransport.UriReceived += (uri, meta) =>
         {
             OnLog($"*** URI RECEIVED: {uri}");
@@ -93,32 +107,31 @@ public class DmrDevice : IDisposable
         };
         _avTransport.StateChanged += () =>
         {
-            var state = _avTransport.GetStateVariables()["TransportState"];
-            OnLog($"AVTransport state -> {state}");
+            var state = _avTransport.TransportState;
+
+            // State changes only: a changing position is not logged and not evented.
+            if (state != _lastLoggedTransportState)
+            {
+                _lastLoggedTransportState = state;
+                OnLog($"AVTransport state -> {state}");
+            }
+
             TransportStateChanged?.Invoke(state);
-            NotifyStateChangeAsync("AVTransport");
+            ScheduleStateNotification("AVTransport");
         };
         _avTransport.PlayRequested += () =>
         {
             Trace("*** PlayRequested dispatch begin");
-            PlayRequested?.Invoke();
+            var accepted = PlayRequested?.Invoke() ?? false;
             Trace("*** PlayRequested dispatch end");
-            return true;
+            return accepted;
         };
-        _avTransport.PauseRequested += () =>
-        {
-            PauseRequested?.Invoke();
-            return true;
-        };
-        _avTransport.StopRequested += () =>
-        {
-            StopRequested?.Invoke();
-            return true;
-        };
+        _avTransport.PauseRequested += () => PauseRequested?.Invoke() ?? false;
+        _avTransport.StopRequested += () => StopRequested?.Invoke();
         _avTransport.SeekRequested += (unit, target) => SeekRequested?.Invoke(unit, target) ?? false;
         _renderingControl.VolumeRequested += volume => VolumeRequested?.Invoke(volume) ?? false;
         _renderingControl.MuteRequested += mute => MuteRequested?.Invoke(mute) ?? false;
-        _renderingControl.StateChanged += () => NotifyStateChangeAsync("RenderingControl");
+        _renderingControl.StateChanged += () => ScheduleStateNotification("RenderingControl");
     }
 
     public void Start()
@@ -175,7 +188,9 @@ public class DmrDevice : IDisposable
             StopRuntimeLocked();
 
             var services = new IUpnpService[] { _avTransport, _renderingControl, _connectionManager };
-            _httpServer = StartHttpServer(ipAddress, services);
+            var server = StartHttpServer(ipAddress, services);
+            server.FaultDetected += OnHttpFaultDetected;
+            _httpServer = server;
 
             var publisher = new SsdpPublisher(OnLog);
             try
@@ -226,9 +241,30 @@ public class DmrDevice : IDisposable
             _ssdpPublisher = null;
         }
 
-        _httpServer?.Dispose();
-        _httpServer = null;
+        if (_httpServer is not null)
+        {
+            _httpServer.FaultDetected -= OnHttpFaultDetected;
+            _httpServer.Dispose();
+            _httpServer = null;
+        }
+
         return true;
+    }
+
+    private void OnHttpFaultDetected(string reason)
+    {
+        lock (_lifecycleLock)
+        {
+            if (!_started || _disposed)
+                return;
+
+            _retryInterval = MinRetryInterval;
+            _rebuildReason = "HTTP listener fault";
+            OnLog($"HTTP listener fault detected ({reason}), restarting DLNA service...");
+            ScheduleRecoveryLocked(NetworkRecoveryDebounce);
+        }
+
+        FlushPendingNotifications();
     }
 
     private void SubscribeNetworkEvents()
@@ -431,9 +467,11 @@ public class DmrDevice : IDisposable
         _avTransport.UpdatePlaybackProgress(snapshot.PositionMs, snapshot.DurationMs, snapshot.IsSeekable);
     }
 
-    public void UpdateTransportState(string transportState)
+    // Feeds the player's real state into the transport service. The service mirrors it and tells
+    // subscribed controllers; command handlers never set the transport state themselves.
+    public void UpdateTransportState(string transportState, string status = "OK")
     {
-        _avTransport.UpdateTransportState(transportState);
+        _avTransport.UpdateTransportState(transportState, status);
     }
 
     public void UpdateVolume(int volume)
@@ -526,22 +564,74 @@ public class DmrDevice : IDisposable
             new XElement(ns + "SCPDURL", service.ScpdUrl));
     }
 
-    private async void NotifyStateChangeAsync(string serviceId)
+    // Queues a NOTIFY for a service. Changes within StateNotificationDelay are merged into one
+    // message carrying the latest state, and independent services are still notified in order.
+    private void ScheduleStateNotification(string serviceId)
+    {
+        lock (_stateNotificationLock)
+        {
+            _dirtyServices.Add(serviceId);
+            if (_stateNotificationFlushRunning)
+                return;
+
+            _stateNotificationFlushRunning = true;
+        }
+
+        _ = Task.Run(FlushStateNotificationsAsync);
+    }
+
+    private async Task FlushStateNotificationsAsync()
     {
         try
         {
-            IUpnpService service = serviceId switch
-            {
-                "AVTransport" => _avTransport,
-                "RenderingControl" => _renderingControl,
-                _ => _connectionManager
-            };
+            await Task.Delay(StateNotificationDelay).ConfigureAwait(false);
 
-            await _eventManager.NotifySubscribersAsync(serviceId, service.GetStateVariables());
+            while (true)
+            {
+                string[] batch;
+                lock (_stateNotificationLock)
+                {
+                    if (_dirtyServices.Count == 0)
+                        return;
+
+                    batch = [.. _dirtyServices];
+                    _dirtyServices.Clear();
+                }
+
+                foreach (var serviceId in batch)
+                {
+                    try
+                    {
+                        IUpnpService service = serviceId switch
+                        {
+                            "AVTransport" => _avTransport,
+                            "RenderingControl" => _renderingControl,
+                            _ => _connectionManager
+                        };
+
+                        await _eventManager.NotifySubscribersAsync(serviceId, service.GetStateVariables()).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        OnLog($"NotifyStateChange error ({serviceId}): {ex.Message}");
+                    }
+                }
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            OnLog($"NotifyStateChange error: {ex.Message}");
+            // Anything queued after the last batch was taken is flushed by a new pass.
+            bool restart;
+            lock (_stateNotificationLock)
+            {
+                _stateNotificationFlushRunning = false;
+                restart = _dirtyServices.Count > 0;
+                if (restart)
+                    _stateNotificationFlushRunning = true;
+            }
+
+            if (restart)
+                _ = Task.Run(FlushStateNotificationsAsync);
         }
     }
 

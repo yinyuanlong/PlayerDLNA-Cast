@@ -1,8 +1,7 @@
-using System.IO;
+using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Diagnostics;
 using System.Text;
 using PlayerDlna.Dlna.Services;
 
@@ -11,6 +10,13 @@ namespace PlayerDlna.Dlna;
 public class HttpServer : IDisposable
 {
     private const string ServerHeader = "Microsoft-Windows/10.0 UPnP/1.0 PlayerDlna/1.0";
+    // A controller that opens a connection and stops sending must not keep a socket and a task
+    // alive forever (phones pre-connect sockets all the time and then go to sleep).
+    private static readonly TimeSpan ReceiveTimeout = TimeSpan.FromSeconds(15);
+    // SOAP bodies carry a few KB of metadata; anything far larger is a bug or an abuse attempt.
+    private const int MaxBodyBytes = 1024 * 1024;
+    private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(250);
+    private const int AcceptFailureLimit = 20;
 
     private readonly SoapHandler _soapHandler;
     private readonly EventManager _eventManager;
@@ -20,6 +26,11 @@ public class HttpServer : IDisposable
     private readonly Action<string> _log;
     private readonly TcpListener _listener;
     private readonly bool _enableTrace;
+    private int _faultSignaled;
+
+    // Raised once when the listener stops accepting connections (the network adapter vanished,
+    // for example) so the owner can rebuild the service.
+    public event Action<string>? FaultDetected;
 
     public int Port { get; }
     public string IpAddress { get; }
@@ -48,11 +59,14 @@ public class HttpServer : IDisposable
 
     private async Task ListenAsync()
     {
+        var consecutiveFailures = 0;
+
         while (!_cts.IsCancellationRequested)
         {
             try
             {
                 var client = await _listener.AcceptTcpClientAsync(_cts.Token);
+                consecutiveFailures = 0;
                 _ = Task.Run(() => HandleClientAsync(client));
             }
             catch (OperationCanceledException)
@@ -65,35 +79,63 @@ public class HttpServer : IDisposable
             }
             catch (Exception ex)
             {
-                // Dispose() stops the listener right after cancelling; that is a normal shutdown, not an error.
                 if (_cts.IsCancellationRequested)
                     break;
 
-                _log($"HTTP listen error: {ex.Message}");
+                // Back off instead of spinning on a broken listener; after a run of failures let the
+                // owner rebuild the service.
+                consecutiveFailures++;
+                _log($"HTTP listen error ({consecutiveFailures}): {ex.Message}");
+                if (consecutiveFailures == AcceptFailureLimit)
+                    SignalFault($"listener failed {AcceptFailureLimit} times in a row: {ex.Message}");
+
+                try
+                {
+                    await Task.Delay(AcceptRetryDelay, _cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
             }
         }
+    }
+
+    private void SignalFault(string reason)
+    {
+        if (Interlocked.Exchange(ref _faultSignaled, 1) == 0)
+            FaultDetected?.Invoke(reason);
     }
 
     private async Task HandleClientAsync(TcpClient client)
     {
         using var _ = client;
         var stopwatch = Stopwatch.StartNew();
+        var remoteEp = client.Client.RemoteEndPoint?.ToString() ?? "?";
+        var method = "";
+        var path = "";
+        var requestReceived = false;
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        timeoutCts.CancelAfter(ReceiveTimeout);
+
         try
         {
             using var stream = client.GetStream();
 
-            var (requestLine, headers) = await ReadRequestHeadersAsync(stream, _cts.Token);
+            var (requestLine, headers) = await ReadRequestHeadersAsync(stream, timeoutCts.Token);
             TraceTiming(stopwatch, "request headers read");
             if (string.IsNullOrWhiteSpace(requestLine))
                 return;
+
+            requestReceived = true;
 
             var parts = requestLine.Split(' ');
             if (parts.Length < 2)
                 return;
 
-            var method = parts[0].ToUpperInvariant();
-            var path = parts[1];
-            var remoteEp = client.Client.RemoteEndPoint;
+            method = parts[0].ToUpperInvariant();
+            path = parts[1];
 
             _log($">>> {method} {path} from {remoteEp}");
             TraceRequestHeaders(headers);
@@ -105,7 +147,14 @@ public class HttpServer : IDisposable
                 TraceTiming(stopwatch, "100 Continue sent");
             }
 
-            var body = await ReadBodyAsync(stream, headers, _cts.Token);
+            var (body, tooLarge) = await ReadBodyAsync(stream, headers, timeoutCts.Token);
+            if (tooLarge)
+            {
+                _log($"Rejected {method} {path} from {remoteEp}: body larger than {MaxBodyBytes} bytes");
+                await SendResponseAsync(stream, 413, "Payload Too Large", "text/plain; charset=\"utf-8\"", "Payload Too Large");
+                return;
+            }
+
             TraceTiming(stopwatch, $"request body read ({Encoding.UTF8.GetByteCount(body)} bytes decoded to {body.Length} chars)");
 
             if (method == "GET" && path == "/description.xml")
@@ -141,9 +190,15 @@ public class HttpServer : IDisposable
                 TraceTiming(stopwatch, "404 response sent");
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Shutdown, or a client that stopped sending halfway through a request.
+            if (requestReceived && !_cts.IsCancellationRequested)
+                _log($"Request timed out: {method} {path} from {remoteEp}");
+        }
         catch (Exception ex)
         {
-            _log($"Request error: {ex.Message}");
+            _log($"Request error ({method} {path} from {remoteEp}): {ex.Message}");
         }
     }
 
@@ -204,13 +259,23 @@ public class HttpServer : IDisposable
 
         _log($"SUBSCRIBE service={serviceId} callback={callback} timeout={timeoutStr} sid={sid}");
 
+        // A renewal carries the SID issued before. Unknown SIDs are rejected (412) so the
+        // controller subscribes again instead of waiting for events that never come.
         if (!string.IsNullOrEmpty(sid))
         {
-            await SendHeaderOnlyResponseAsync(stream, 200, "OK", new Dictionary<string, string>
+            if (_eventManager.Renew(serviceId, sid, timeout, out var renewedTimeout))
             {
-                ["SID"] = sid,
-                ["TIMEOUT"] = $"Second-{timeout}"
-            });
+                await SendHeaderOnlyResponseAsync(stream, 200, "OK", new Dictionary<string, string>
+                {
+                    ["SID"] = sid,
+                    ["TIMEOUT"] = $"Second-{renewedTimeout}"
+                });
+            }
+            else
+            {
+                await SendHeaderOnlyResponseAsync(stream, 412, "Precondition Failed");
+            }
+
             return;
         }
 
@@ -240,7 +305,7 @@ public class HttpServer : IDisposable
         catch (UpnpException ex)
         {
             _log($"SUBSCRIBE failed: {ex.ErrorCode} {ex.ErrorDescription}");
-            await SendHeaderOnlyResponseAsync(stream, 412, "Precondition Failed");
+            await SendHeaderOnlyResponseAsync(stream, ex.ErrorCode, "Precondition Failed");
         }
     }
 
@@ -313,13 +378,16 @@ public class HttpServer : IDisposable
                bytes[count - 1] == '\n';
     }
 
-    private static async Task<string> ReadBodyAsync(NetworkStream stream, Dictionary<string, string> headers,
-        CancellationToken cancellationToken)
+    private static async Task<(string Body, bool TooLarge)> ReadBodyAsync(NetworkStream stream,
+        Dictionary<string, string> headers, CancellationToken cancellationToken)
     {
         if (!headers.TryGetValue("Content-Length", out var contentLengthValue) ||
             !int.TryParse(contentLengthValue, out var contentLength) ||
             contentLength <= 0)
-            return "";
+            return ("", false);
+
+        if (contentLength > MaxBodyBytes)
+            return ("", true);
 
         var buffer = new byte[contentLength];
         var offset = 0;
@@ -328,10 +396,11 @@ public class HttpServer : IDisposable
             var read = await stream.ReadAsync(buffer.AsMemory(offset, contentLength - offset), cancellationToken);
             if (read == 0)
                 break;
+
             offset += read;
         }
 
-        return Encoding.UTF8.GetString(buffer, 0, offset);
+        return (Encoding.UTF8.GetString(buffer, 0, offset), false);
     }
 
     private static async Task SendContinueAsync(NetworkStream stream)
@@ -380,6 +449,7 @@ public class HttpServer : IDisposable
         if (timeout.StartsWith("Second-", StringComparison.OrdinalIgnoreCase) &&
             int.TryParse(timeout.AsSpan(7), out var seconds))
             return seconds;
+
         return 1800;
     }
 
@@ -400,11 +470,11 @@ public class HttpServer : IDisposable
         {
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
-                if (ni.OperationalStatus != OperationalStatus.Up ||
-                    ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                {
+                if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
                     continue;
-                }
+
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                    continue;
 
                 foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
                 {
