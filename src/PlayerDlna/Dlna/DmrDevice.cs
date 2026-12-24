@@ -17,8 +17,13 @@ public enum DmrServiceState
 public class DmrDevice : IDisposable
 {
     private static readonly int[] CandidatePorts = [9199, 10243, 10244, 10245, 12000, 13000];
+    // Network change notifications arrive in bursts, so let them settle before touching the sockets.
     private static readonly TimeSpan NetworkRecoveryDebounce = TimeSpan.FromMilliseconds(1500);
-    private static readonly TimeSpan NetworkRetryInterval = TimeSpan.FromSeconds(5);
+    // Probing interval while offline. It backs off when nothing changes and resets on every OS notification.
+    private static readonly TimeSpan MinRetryInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MaxRetryInterval = TimeSpan.FromSeconds(60);
+    // Floor between two rebuilds of a running service so a flapping adapter cannot make it restart endlessly.
+    private static readonly TimeSpan MinRestartInterval = TimeSpan.FromSeconds(10);
 
     private readonly AVTransportService _avTransport = new();
     private readonly RenderingControlService _renderingControl = new();
@@ -26,13 +31,18 @@ public class DmrDevice : IDisposable
     private readonly SoapHandler _soapHandler = new();
     private readonly EventManager _eventManager = new();
     private readonly object _lifecycleLock = new();
+    private readonly object _notificationLock = new();
+    private readonly Queue<Action> _pendingNotifications = new();
     private HttpServer? _httpServer;
     private SsdpPublisher? _ssdpPublisher;
     private CancellationTokenSource? _recoveryCts;
+    private DmrServiceState _state = DmrServiceState.Stopped;
+    private string? _rebuildReason;
+    private TimeSpan _retryInterval = MinRetryInterval;
+    private DateTime _lastStartUtc = DateTime.MinValue;
     private bool _started;
     private bool _disposed;
     private bool _networkSubscribed;
-    private bool _needsRecovery;
 
     private readonly string _uuid;
     private readonly string _friendlyName;
@@ -119,9 +129,12 @@ public class DmrDevice : IDisposable
                 return;
 
             _started = true;
+            _retryInterval = MinRetryInterval;
             SubscribeNetworkEvents();
             StartOrWaitForNetworkLocked(isRecovery: false);
         }
+
+        FlushPendingNotifications();
     }
 
     public void Stop()
@@ -129,14 +142,15 @@ public class DmrDevice : IDisposable
         lock (_lifecycleLock)
         {
             _started = false;
-            _needsRecovery = false;
             CancelPendingRecoveryLocked();
             UnsubscribeNetworkEvents();
             StopRuntimeLocked();
+            _state = DmrServiceState.Stopped;
+            RaiseOrDefer(() => ServiceStateChanged?.Invoke(DmrServiceState.Stopped));
+            OnLog("DMR device stopped");
         }
 
-        ServiceStateChanged?.Invoke(DmrServiceState.Stopped);
-        OnLog("DMR device stopped");
+        FlushPendingNotifications();
     }
 
     private void StartOrWaitForNetworkLocked(bool isRecovery)
@@ -146,11 +160,13 @@ public class DmrDevice : IDisposable
 
         if (!IsNetworkReady(out var ipAddress))
         {
-            StopRuntimeLocked();
-            _needsRecovery = true;
-            ServiceStateChanged?.Invoke(DmrServiceState.WaitingForNetwork);
-            OnLog("Network unavailable, DLNA service waiting for recovery...");
-            ScheduleRecoveryLocked(NetworkRetryInterval);
+            if (StopRuntimeLocked())
+                OnLog("Network is offline, DLNA service stopped");
+            else if (_state != DmrServiceState.WaitingForNetwork)
+                OnLog("Network unavailable, DLNA service waiting for recovery...");
+
+            SetServiceState(DmrServiceState.WaitingForNetwork);
+            ScheduleNextRetryLocked();
             return;
         }
 
@@ -162,30 +178,47 @@ public class DmrDevice : IDisposable
             _httpServer = StartHttpServer(ipAddress, services);
 
             var publisher = new SsdpPublisher(OnLog);
-            publisher.FaultDetected += OnSsdpFaultDetected;
-            publisher.Publish(_httpServer.IpAddress, _httpServer.Port, _uuid, _friendlyName);
-            _ssdpPublisher = publisher;
+            try
+            {
+                publisher.FaultDetected += OnSsdpFaultDetected;
+                publisher.Publish(_httpServer.IpAddress, _httpServer.Port, _uuid, _friendlyName);
+                _ssdpPublisher = publisher;
+            }
+            catch
+            {
+                publisher.Dispose();
+                throw;
+            }
 
-            _needsRecovery = false;
-            ServiceStateChanged?.Invoke(DmrServiceState.Ready);
-            OnLog(isRecovery
-                ? $"Network recovered, DLNA service restarted on {ipAddress}:{_httpServer.Port}"
-                : $"DMR device ready: {_friendlyName}");
+            _lastStartUtc = DateTime.UtcNow;
+            _retryInterval = MinRetryInterval;
+
+            var wasWaiting = _state == DmrServiceState.WaitingForNetwork;
+            var endpoint = $"{_httpServer.IpAddress}:{_httpServer.Port}";
+            SetServiceState(DmrServiceState.Ready);
+            OnLog(!isRecovery
+                ? $"DMR device ready: {_friendlyName}"
+                : wasWaiting
+                    ? $"Network recovered, DLNA service restarted on {endpoint}"
+                    : $"{_rebuildReason ?? "Network changed"}, DLNA service restarted on {endpoint}");
+            _rebuildReason = null;
             if (!isRecovery)
                 OnLog($"UUID: {_uuid}");
         }
         catch (Exception ex)
         {
             StopRuntimeLocked();
-            _needsRecovery = true;
-            ServiceStateChanged?.Invoke(DmrServiceState.WaitingForNetwork);
-            OnLog($"DLNA start deferred due to network error: {ex.Message}");
-            ScheduleRecoveryLocked(NetworkRetryInterval);
+            SetServiceState(DmrServiceState.WaitingForNetwork);
+            OnLog($"DLNA service start failed, retrying in {_retryInterval.TotalSeconds:0}s: {ex.Message}");
+            ScheduleNextRetryLocked();
         }
     }
 
-    private void StopRuntimeLocked()
+    private bool StopRuntimeLocked()
     {
+        if (_ssdpPublisher is null && _httpServer is null)
+            return false;
+
         if (_ssdpPublisher is not null)
         {
             _ssdpPublisher.FaultDetected -= OnSsdpFaultDetected;
@@ -195,6 +228,7 @@ public class DmrDevice : IDisposable
 
         _httpServer?.Dispose();
         _httpServer = null;
+        return true;
     }
 
     private void SubscribeNetworkEvents()
@@ -224,37 +258,44 @@ public class DmrDevice : IDisposable
             if (!_started || _disposed)
                 return;
 
-            _needsRecovery = true;
+            _retryInterval = MinRetryInterval;
+
             if (!e.IsAvailable)
             {
-                StopRuntimeLocked();
-                ServiceStateChanged?.Invoke(DmrServiceState.WaitingForNetwork);
-                OnLog("Network connection lost, waiting for recovery...");
-                ScheduleRecoveryLocked(NetworkRetryInterval);
+                if (StopRuntimeLocked())
+                    OnLog("Network connection lost, DLNA service stopped");
+
+                SetServiceState(DmrServiceState.WaitingForNetwork);
+                ScheduleNextRetryLocked();
             }
             else
             {
-                OnLog("Network connection restored, scheduling DLNA restart...");
+                if (_state == DmrServiceState.WaitingForNetwork)
+                    OnLog("Network connection restored, restarting DLNA service...");
+
+                _rebuildReason = null;
                 ScheduleRecoveryLocked(NetworkRecoveryDebounce);
             }
         }
+
+        FlushPendingNotifications();
     }
 
     private void OnNetworkAddressChanged(object? sender, EventArgs e)
     {
+        // Rebuild unconditionally: after sleep/wake or a Wi-Fi reconnect the address is often the same
+        // while the sockets bound to the old link are dead.
         lock (_lifecycleLock)
         {
             if (!_started || _disposed)
                 return;
 
-            if (!IsNetworkReady(out var currentIp) ||
-                !string.Equals(currentIp, _httpServer?.IpAddress, StringComparison.OrdinalIgnoreCase))
-            {
-                _needsRecovery = true;
-            }
-
+            _retryInterval = MinRetryInterval;
+            _rebuildReason = "Network address changed";
             ScheduleRecoveryLocked(NetworkRecoveryDebounce);
         }
+
+        FlushPendingNotifications();
     }
 
     private void OnSsdpFaultDetected(string reason)
@@ -264,10 +305,21 @@ public class DmrDevice : IDisposable
             if (!_started || _disposed)
                 return;
 
-            _needsRecovery = true;
-            OnLog($"SSDP network fault detected ({reason}), scheduling DLNA restart...");
+            _retryInterval = MinRetryInterval;
+            _rebuildReason = "SSDP network fault";
+            OnLog($"SSDP network fault detected ({reason}), restarting DLNA service...");
             ScheduleRecoveryLocked(NetworkRecoveryDebounce);
         }
+
+        FlushPendingNotifications();
+    }
+
+    private void ScheduleNextRetryLocked()
+    {
+        ScheduleRecoveryLocked(_retryInterval);
+
+        var next = _retryInterval + _retryInterval;
+        _retryInterval = next > MaxRetryInterval ? MaxRetryInterval : next;
     }
 
     private void ScheduleRecoveryLocked(TimeSpan delay)
@@ -282,7 +334,7 @@ public class DmrDevice : IDisposable
         {
             try
             {
-                await Task.Delay(delay, token);
+                await Task.Delay(delay, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -294,13 +346,17 @@ public class DmrDevice : IDisposable
                 if (!_started || _disposed || token.IsCancellationRequested)
                     return;
 
-                var hasNetwork = IsNetworkReady(out var currentIp);
-                var ipChanged = hasNetwork &&
-                                !string.Equals(currentIp, _httpServer?.IpAddress, StringComparison.OrdinalIgnoreCase);
+                var sinceLastStart = DateTime.UtcNow - _lastStartUtc;
+                if (_state == DmrServiceState.Ready && sinceLastStart < MinRestartInterval)
+                {
+                    ScheduleRecoveryLocked(MinRestartInterval - sinceLastStart);
+                    return;
+                }
 
-                if (!hasNetwork || _needsRecovery || _httpServer is null || _ssdpPublisher is null || ipChanged)
-                    StartOrWaitForNetworkLocked(isRecovery: true);
+                StartOrWaitForNetworkLocked(isRecovery: true);
             }
+
+            FlushPendingNotifications();
         });
     }
 
@@ -312,6 +368,49 @@ public class DmrDevice : IDisposable
         try { _recoveryCts.Cancel(); } catch { }
         try { _recoveryCts.Dispose(); } catch { }
         _recoveryCts = null;
+    }
+
+    private void SetServiceState(DmrServiceState state)
+    {
+        if (_state == state)
+            return;
+
+        _state = state;
+        RaiseOrDefer(() => ServiceStateChanged?.Invoke(state));
+    }
+
+    // Subscribers may block on the UI thread, so Log/ServiceStateChanged are never raised while the
+    // lifecycle lock is held: they are queued here and flushed once the lock has been released.
+    private void RaiseOrDefer(Action notification)
+    {
+        if (!Monitor.IsEntered(_lifecycleLock))
+        {
+            notification();
+            return;
+        }
+
+        _pendingNotifications.Enqueue(notification);
+    }
+
+    private void FlushPendingNotifications()
+    {
+        // Held for the whole drain so notifications raised by concurrent threads keep their queue order.
+        lock (_notificationLock)
+        {
+            while (true)
+            {
+                Action notification;
+                lock (_lifecycleLock)
+                {
+                    if (_pendingNotifications.Count == 0)
+                        return;
+
+                    notification = _pendingNotifications.Dequeue();
+                }
+
+                notification();
+            }
+        }
     }
 
     private static bool IsNetworkReady(out string ipAddress)
@@ -473,7 +572,8 @@ public class DmrDevice : IDisposable
 
     private void OnLog(string message)
     {
-        Log?.Invoke($"[{DateTime.Now:HH:mm:ss}] {message}");
+        var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        RaiseOrDefer(() => Log?.Invoke(line));
     }
 
     private void Trace(string message)
@@ -491,10 +591,10 @@ public class DmrDevice : IDisposable
 
             _disposed = true;
             _started = false;
-            _needsRecovery = false;
             CancelPendingRecoveryLocked();
             UnsubscribeNetworkEvents();
             StopRuntimeLocked();
+            _pendingNotifications.Clear();
         }
 
         _eventManager.Dispose();

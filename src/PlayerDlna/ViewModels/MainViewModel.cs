@@ -30,6 +30,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private MediaPlayer? _mediaPlayer;
     [ObservableProperty] private bool _isFullscreen;
     [ObservableProperty] private bool _isEmptyScreen = true;
+    [ObservableProperty] private bool _isWaitingForNetwork;
     [ObservableProperty] private bool _isDebugVisible;
     [ObservableProperty] private string _playbackDiagnostics = "";
     [ObservableProperty] private string _playbackTimeText = "0:00:00 / 0:00:00";
@@ -302,6 +303,7 @@ public partial class MainViewModel : ObservableObject
     {
         Dispatch(() =>
         {
+            IsWaitingForNetwork = state == DmrServiceState.WaitingForNetwork;
             if (state == DmrServiceState.WaitingForNetwork)
             {
                 DeviceStatus = UiText.WaitingForNetwork;
@@ -329,21 +331,6 @@ public partial class MainViewModel : ObservableObject
                 _ => DeviceStatus
             };
             DeviceStatus = nextStatus;
-        });
-    }
-
-    private void OnDeviceServiceStateChanged(DmrServiceState state)
-    {
-        Dispatch(() =>
-        {
-            if (state == DmrServiceState.WaitingForNetwork)
-            {
-                DeviceStatus = UiText.WaitingForNetwork;
-            }
-            else if (state == DmrServiceState.Ready && !_playerHost.IsPlaying && !_playerHost.IsPaused)
-            {
-                DeviceStatus = UiText.WaitingForConnection;
-            }
         });
     }
 
@@ -420,7 +407,7 @@ public partial class MainViewModel : ObservableObject
 
     private void OnLog(string message)
     {
-        Application.Current?.Dispatcher.Invoke(() =>
+        Dispatch(() =>
         {
             LogMessages.Add(message);
             if (LogMessages.Count > 500)

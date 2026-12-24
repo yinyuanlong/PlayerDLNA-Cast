@@ -31,6 +31,9 @@ Implementation notes:
 - Prefers port `9199`
 - Falls back to alternate ports if the preferred port is unavailable
 - Uses the default friendly name format `PlayerDlna (MachineName)`
+- Reports its lifecycle through `ServiceStateChanged`: `Ready`, `WaitingForNetwork`, or `Stopped`
+- Rebuilds the HTTP and SSDP runtime by itself after the network is lost, restored, or re-addressed, so the app does not need to be restarted (see [Network Recovery Flow](#network-recovery-flow))
+- Never raises `Log` or `ServiceStateChanged` while holding its lifecycle lock. Notifications raised under the lock are queued and flushed afterwards, so a busy UI thread cannot delay or deadlock shutdown
 
 ### `HttpServer`
 
@@ -60,6 +63,7 @@ Responsibilities:
 - Respond as a `MediaRenderer`
 - Periodically send `ssdp:alive`
 - Send `ssdp:byebye` during shutdown without blocking process exit indefinitely
+- Report socket faults through `FaultDetected` so `DmrDevice` can rebuild the runtime
 
 The current implementation responds for:
 
@@ -128,7 +132,7 @@ Responsibilities:
 
 - Bridge the UI with the DLNA layer and VLC layer
 - Receive URIs, logs, and playback state changes
-- Manage UI-visible status text
+- Manage UI-visible status text, including `Waiting for network` while the DLNA service is offline
 - Expose local control commands
 
 The current UI focuses on:
@@ -145,6 +149,35 @@ The current UI focuses on:
 - Playback diagnostics
 - Runtime log
 - Basic local playback controls
+
+### `MainWindow`
+
+File: `src/PlayerDlna/MainWindow.xaml` and `src/PlayerDlna/MainWindow.xaml.cs`
+
+Responsibilities:
+
+- Host the `VideoView`, the header panel, and the control panel
+- Provide fullscreen mode with chrome that appears when the cursor touches the top or bottom edge
+- Handle keyboard shortcuts and show the shortcut OSD
+
+Implementation notes:
+
+- LibVLCSharp.WPF renders video into a child HWND, so WPF elements in the main window can never draw on top of it. LibVLCSharp.WPF moves the `VideoView.Content` into a separate transparent window that is aligned over the video. This overlay is the only place where UI can float above the video.
+- In windowed mode the header and control panel are rows of the main layout. Entering fullscreen moves both panels into the overlay and lets the video surface span the whole window. Revealing or hiding the panels only toggles their visibility, so the video is never resized while hovering.
+- The overlay window is kept non-activating (`WM_MOUSEACTIVATE` answered with `MA_NOACTIVATE`). A click inside it activates the main window instead, which keeps the keyboard shortcuts working after a floating control was clicked.
+- Styles that the panels need while they live in the overlay have to be application-level resources (`App.xaml`), because window-level resources of `MainWindow` are not reachable from the overlay window.
+- While there is no active video, the empty screen plays a small idle animation: ripples expanding around the icon and a pulsing status dot. It stops as soon as video is active and is skipped entirely when Windows has animations turned off.
+
+## Network Recovery Flow
+
+`DmrDevice` recovers on its own; the app does not have to be restarted after a network change.
+
+1. A `NetworkChange` notification (address or availability change) or an SSDP socket fault schedules a rebuild. Address changes always trigger a rebuild because after sleep/wake or a Wi-Fi reconnect the address is often unchanged while the old sockets are dead.
+2. Notifications are debounced for 1.5 seconds. A service that is already running is rebuilt at most once every 10 seconds, so a burst of notifications or a flapping adapter results in a single rebuild.
+3. The HTTP server and SSDP publisher are disposed and started again on the current best local address, then the renderer announces itself over SSDP.
+4. If no usable network exists, the device reports `WaitingForNetwork` and keeps probing every 5 seconds with a back-off up to 60 seconds. The probe interval resets whenever the OS reports a network change.
+
+The UI shows `Waiting for network...` (with an amber status dot on the empty screen) while the service is down and returns to the normal status once the service is back.
 
 ## Current Baseline Flow
 
@@ -188,7 +221,7 @@ Shutdown order:
 3. Stop and dispose the DLNA DMR, including HTTP, SSDP, and eventing
 4. Dispose optional file logging
 
-`SsdpPublisher` bounds its shutdown `ssdp:byebye` wait so a network cleanup issue cannot hold the app open indefinitely. `App.OnExit` also starts a short watchdog that forces process exit only if cleanup has not completed after a few seconds. This prevents stale background processes in non-elevated Windows sessions.
+`SsdpPublisher` bounds its shutdown `ssdp:byebye` wait so a network cleanup issue cannot hold the app open indefinitely. `DmrDevice.Dispose()` cancels any pending network recovery and does not wait on event subscribers. `App.OnExit` also starts a short watchdog that forces process exit only if cleanup has not completed after a few seconds. This prevents stale background processes in non-elevated Windows sessions.
 
 ## Why This Works But Is Not Yet A Full DMR
 

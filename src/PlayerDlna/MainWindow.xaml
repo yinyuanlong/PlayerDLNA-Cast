@@ -12,15 +12,6 @@
         Background="#101010"
         Icon="pack://application:,,,/Assets/AppIcon.ico">
     <Window.Resources>
-        <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="#1E2430"/>
-            <Setter Property="Foreground" Value="#F2F4F8"/>
-            <Setter Property="BorderBrush" Value="#343E4F"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="9,5"/>
-            <Setter Property="FontSize" Value="12"/>
-        </Style>
-
         <Style x:Key="DarkHyperlinkStyle" TargetType="Hyperlink">
             <Setter Property="Foreground" Value="#7AB8FF"/>
             <Setter Property="TextDecorations" Value="None"/>
@@ -375,7 +366,7 @@
             <Grid Background="Transparent">
                 <vlc:VideoView x:Name="VideoSurface" Background="#111111"
                                MediaPlayer="{Binding MediaPlayer}">
-                    <Grid Background="{x:Null}" IsHitTestVisible="False">
+                    <Grid x:Name="VideoOverlayLayer" Background="{x:Null}">
                         <Border x:Name="EmptyScreenBackdrop"
                                 Background="#111111"
                                 IsHitTestVisible="False"
@@ -385,21 +376,42 @@
                                             VerticalAlignment="Center"
                                             MaxWidth="640"
                                             Margin="32">
-                                    <Border Width="72"
-                                            Height="72"
-                                            CornerRadius="36"
-                                            Background="#1B222C"
-                                            BorderBrush="#2C3848"
-                                            BorderThickness="1"
-                                            HorizontalAlignment="Center"
-                                            Margin="0,0,0,22">
-                                        <TextBlock Text="&#xE7F4;"
-                                                   FontFamily="Segoe MDL2 Assets"
-                                                   FontSize="30"
-                                                   Foreground="#7AB8FF"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center"/>
-                                    </Border>
+                                    <Grid Width="72"
+                                          Height="72"
+                                          HorizontalAlignment="Center"
+                                          Margin="0,0,0,22">
+                                        <Ellipse x:Name="IdleRippleOuter"
+                                                 Stroke="#7AB8FF"
+                                                 StrokeThickness="1.5"
+                                                 Opacity="0"
+                                                 RenderTransformOrigin="0.5,0.5">
+                                            <Ellipse.RenderTransform>
+                                                <ScaleTransform/>
+                                            </Ellipse.RenderTransform>
+                                        </Ellipse>
+                                        <Ellipse x:Name="IdleRippleInner"
+                                                 Stroke="#7AB8FF"
+                                                 StrokeThickness="1.5"
+                                                 Opacity="0"
+                                                 RenderTransformOrigin="0.5,0.5">
+                                            <Ellipse.RenderTransform>
+                                                <ScaleTransform/>
+                                            </Ellipse.RenderTransform>
+                                        </Ellipse>
+                                        <Border Width="72"
+                                                Height="72"
+                                                CornerRadius="36"
+                                                Background="#1B222C"
+                                                BorderBrush="#2C3848"
+                                                BorderThickness="1">
+                                            <TextBlock Text="&#xE7F4;"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="30"
+                                                       Foreground="#7AB8FF"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
 
                                     <TextBlock Text="{x:Static local:UiText.WelcomeTitle}"
                                                FontSize="28"
@@ -429,11 +441,22 @@
                                             BorderThickness="1"
                                             HorizontalAlignment="Center">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse Width="8"
+                                            <Ellipse x:Name="IdleStatusDot"
+                                                     Width="8"
                                                      Height="8"
-                                                     Fill="#4CAF50"
                                                      VerticalAlignment="Center"
-                                                     Margin="0,0,8,0"/>
+                                                     Margin="0,0,8,0">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#4CAF50"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsWaitingForNetwork, Mode=OneWay}" Value="True">
+                                                                <Setter Property="Fill" Value="#FFB300"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
                                             <TextBlock Text="{Binding DeviceStatus, Mode=OneWay}"
                                                        FontSize="13"
                                                        Foreground="#D6DCE5"
@@ -504,6 +527,9 @@
                                            VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
+
+                        <!-- While fullscreen, MainWindow moves HeaderPanel and ControlsPanel into this
+                             overlay so they float over the video without taking layout height. -->
                     </Grid>
                 </vlc:VideoView>
             </Grid>

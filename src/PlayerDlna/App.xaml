@@ -5,5 +5,16 @@
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+
+        <!-- Application scope: in fullscreen the header/control panels are hosted in the separate
+             overlay window LibVLCSharp.WPF creates, where window-level styles are not reachable. -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="#1E2430"/>
+            <Setter Property="Foreground" Value="#F2F4F8"/>
+            <Setter Property="BorderBrush" Value="#343E4F"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
     </Application.Resources>
 </Application>

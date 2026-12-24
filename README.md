@@ -11,6 +11,9 @@ controller apps and play it locally.
 - Embedded VLC playback for received media URLs
 - Local FFmpeg relay for HLS/live-like streams
 - Play, pause, stop, seek, fullscreen, volume, and diagnostics controls
+- Fullscreen controls float over the video instead of taking layout height
+- Idle animation on the empty screen while waiting for a cast
+- DLNA service restarts by itself after the network is lost, restored, or re-addressed
 - Simplified Chinese and English UI, selected from the OS UI language
 - Optional AirPlay sidecar support through UxPlay in full portable builds
 

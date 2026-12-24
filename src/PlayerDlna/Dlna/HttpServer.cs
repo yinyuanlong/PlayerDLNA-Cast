@@ -65,6 +65,10 @@ public class HttpServer : IDisposable
             }
             catch (Exception ex)
             {
+                // Dispose() stops the listener right after cancelling; that is a normal shutdown, not an error.
+                if (_cts.IsCancellationRequested)
+                    break;
+
                 _log($"HTTP listen error: {ex.Message}");
             }
         }

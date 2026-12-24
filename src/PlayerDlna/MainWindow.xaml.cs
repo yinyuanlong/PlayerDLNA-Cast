@@ -3,9 +3,12 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Media3D;
 using System.Windows.Navigation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using PlayerDlna.ViewModels;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -17,15 +20,30 @@ public partial class MainWindow : Window
     private const double TopHoverTriggerHeight = 28;
     private const double BottomHoverTriggerHeight = 28;
     private const double HoverExitBuffer = 12;
+    private const double FloatingChromeMargin = 16;
     private const double FallbackTopPanelHeight = 120;
     private const double FallbackBottomPanelHeight = 72;
     private const int SeekRepeatIntervalMs = 180;
     private const int VolumeRepeatIntervalMs = 120;
     private const int ShortcutOsdDurationMs = 1500;
+    private const int IdleAnimationFrameRate = 30;
+    private const double IdleRippleStartOpacity = 0.55;
+    private const double IdleRippleEndScale = 2.6;
+    private static readonly TimeSpan IdleRipplePeriod = TimeSpan.FromSeconds(3.2);
+    private static readonly TimeSpan IdleStatusDotPeriod = TimeSpan.FromSeconds(1.6);
+    private const int WmMouseActivate = 0x0021;
+    private const int MaNoActivate = 3;
+
+    private static readonly SolidColorBrush FloatingChromeBackground = CreateFrozenBrush(0xF2, 0x18, 0x1C, 0x24);
 
     private readonly DispatcherTimer _fullscreenHoverTimer;
     private readonly DispatcherTimer _shortcutOsdTimer;
+    private readonly System.Windows.Media.Brush _windowedHeaderBackground;
+    private readonly System.Windows.Media.Brush _windowedControlsBackground;
     private DebugWindow? _debugWindow;
+    private HwndSource? _overlaySource;
+    private Storyboard? _idleAnimation;
+    private bool _isIdleAnimationRunning;
     private bool _isFullscreen;
     private bool _isTopPanelHovered;
     private bool _isBottomPanelHovered;
@@ -39,6 +57,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _windowedHeaderBackground = HeaderPanel.Background;
+        _windowedControlsBackground = ControlsPanel.Background;
         _fullscreenHoverTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(50)
@@ -49,6 +69,7 @@ public partial class MainWindow : Window
             Interval = TimeSpan.FromMilliseconds(ShortcutOsdDurationMs)
         };
         _shortcutOsdTimer.Tick += OnShortcutOsdTimerTick;
+        VideoOverlayLayer.Loaded += OnVideoOverlayLayerLoaded;
         DataContextChanged += OnDataContextChanged;
         PreviewKeyDown += OnWindowPreviewKeyDown;
         PreviewKeyUp += OnWindowPreviewKeyUp;
@@ -121,14 +142,14 @@ public partial class MainWindow : Window
         if (e.NewValue is MainViewModel vm)
         {
             vm.PropertyChanged += OnViewModelPropertyChanged;
-            EmptyScreenBackdrop.DataContext = vm;
-            EmptyScreenBackdrop.Visibility = vm.IsEmptyScreen ? Visibility.Visible : Visibility.Collapsed;
+            VideoOverlayLayer.DataContext = vm;
+            ApplyEmptyScreenState(vm.IsEmptyScreen);
             ApplyDebugWindowState(vm.IsDebugVisible);
         }
         else
         {
-            EmptyScreenBackdrop.DataContext = null;
-            EmptyScreenBackdrop.Visibility = Visibility.Visible;
+            VideoOverlayLayer.DataContext = null;
+            ApplyEmptyScreenState(isEmptyScreen: true);
             ApplyDebugWindowState(false);
         }
     }
@@ -254,7 +275,97 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsDebugVisible))
             ApplyDebugWindowState(vm.IsDebugVisible);
         else if (e.PropertyName == nameof(MainViewModel.IsEmptyScreen))
-            EmptyScreenBackdrop.Visibility = vm.IsEmptyScreen ? Visibility.Visible : Visibility.Collapsed;
+            ApplyEmptyScreenState(vm.IsEmptyScreen);
+    }
+
+    private void ApplyEmptyScreenState(bool isEmptyScreen)
+    {
+        EmptyScreenBackdrop.Visibility = isEmptyScreen ? Visibility.Visible : Visibility.Collapsed;
+
+        var shouldAnimate = isEmptyScreen && SystemParameters.ClientAreaAnimation;
+        if (shouldAnimate == _isIdleAnimationRunning)
+            return;
+
+        _idleAnimation ??= CreateIdleAnimation();
+        if (shouldAnimate)
+            _idleAnimation.Begin(EmptyScreenBackdrop, isControllable: true);
+        else
+            _idleAnimation.Stop(EmptyScreenBackdrop);
+
+        _isIdleAnimationRunning = shouldAnimate;
+    }
+
+    private Storyboard CreateIdleAnimation()
+    {
+        var storyboard = new Storyboard();
+        Timeline.SetDesiredFrameRate(storyboard, IdleAnimationFrameRate);
+
+        AddIdleRipple(storyboard, IdleRippleOuter, TimeSpan.Zero);
+        AddIdleRipple(storyboard, IdleRippleInner, IdleRipplePeriod / 2);
+
+        var dotPulse = new DoubleAnimation(1, 0.35, IdleStatusDotPeriod)
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        Storyboard.SetTargetProperty(dotPulse, new PropertyPath(UIElement.OpacityProperty));
+        Storyboard.SetTarget(dotPulse, IdleStatusDot);
+        storyboard.Children.Add(dotPulse);
+
+        return storyboard;
+    }
+
+    // Targets are set by reference because the overlay lives in a separate window with its own
+    // name scope, so resolving x:Name from a storyboard would fail.
+    private static void AddIdleRipple(Storyboard storyboard, Ellipse ripple, TimeSpan beginTime)
+    {
+        var scaleX = new DoubleAnimation(1, IdleRippleEndScale, IdleRipplePeriod) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        var scaleY = new DoubleAnimation(1, IdleRippleEndScale, IdleRipplePeriod) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } };
+        var fade = new DoubleAnimation(IdleRippleStartOpacity, 0, IdleRipplePeriod);
+        Storyboard.SetTargetProperty(scaleX, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleX)"));
+        Storyboard.SetTargetProperty(scaleY, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleY)"));
+        Storyboard.SetTargetProperty(fade, new PropertyPath(UIElement.OpacityProperty));
+
+        foreach (var animation in new AnimationTimeline[] { scaleX, scaleY, fade })
+        {
+            animation.BeginTime = beginTime;
+            animation.RepeatBehavior = RepeatBehavior.Forever;
+            Storyboard.SetTarget(animation, ripple);
+            storyboard.Children.Add(animation);
+        }
+    }
+
+    private void OnVideoOverlayLayerLoaded(object sender, RoutedEventArgs e)
+    {
+        // LibVLCSharp.WPF hosts the overlay in its own top-level window. Clicking it must not
+        // activate that window, otherwise the shortcuts handled here (Space, F11, Esc, arrows) go dead.
+        if (PresentationSource.FromVisual(VideoOverlayLayer) is HwndSource { RootVisual: Window overlayWindow } source &&
+            !ReferenceEquals(overlayWindow, this) &&
+            !ReferenceEquals(source, _overlaySource))
+        {
+            _overlaySource?.RemoveHook(OnOverlayWindowMessage);
+            _overlaySource = source;
+            source.AddHook(OnOverlayWindowMessage);
+        }
+    }
+
+    private IntPtr OnOverlayWindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WmMouseActivate)
+            return IntPtr.Zero;
+
+        handled = true;
+        if (!IsActive)
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Activate());
+
+        return (IntPtr)MaNoActivate;
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(byte alpha, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(alpha, r, g, b));
+        brush.Freeze();
+        return brush;
     }
 
     private void OnMinimizeWindowClick(object sender, RoutedEventArgs e)
@@ -325,15 +436,11 @@ public partial class MainWindow : Window
     {
         if (!_isFullscreen)
         {
-            HeaderPanel.Visibility = Visibility.Visible;
-            HeaderPanel.Margin = new Thickness(0, 0, 0, 8);
-            HeaderPanel.CornerRadius = new CornerRadius(8);
-            HeaderPanel.BorderThickness = new Thickness(1);
-            WindowControlButtonsPanel.Visibility = Visibility.Collapsed;
+            MoveChromeToWindowLayout();
 
+            HeaderPanel.Visibility = Visibility.Visible;
+            WindowControlButtonsPanel.Visibility = Visibility.Collapsed;
             ControlsPanel.Visibility = Visibility.Visible;
-            ControlsPanel.CornerRadius = new CornerRadius(8);
-            ControlsPanel.BorderThickness = new Thickness(1);
 
             Grid.SetRow(VideoPanel, 1);
             Grid.SetRowSpan(VideoPanel, 1);
@@ -343,29 +450,71 @@ public partial class MainWindow : Window
             return;
         }
 
-        var showTop = _isTopPanelHovered;
-        var showBottom = _isBottomPanelHovered;
+        MoveChromeToVideoOverlay();
 
-        HeaderPanel.Visibility = showTop ? Visibility.Visible : Visibility.Collapsed;
-        HeaderPanel.Margin = new Thickness(0);
-        HeaderPanel.CornerRadius = new CornerRadius(0);
-        HeaderPanel.BorderThickness = new Thickness(0, 0, 0, 1);
-        WindowControlButtonsPanel.Visibility = Visibility.Visible;
-        MaximizeRestoreWindowButton.Content = "\uE923";
-        MaximizeRestoreWindowButton.ToolTip = UiText.RestoreWindow;
+        HeaderPanel.Visibility = _isTopPanelHovered ? Visibility.Visible : Visibility.Collapsed;
+        ControlsPanel.Visibility = _isBottomPanelHovered ? Visibility.Visible : Visibility.Collapsed;
 
-        ControlsPanel.Visibility = showBottom ? Visibility.Visible : Visibility.Collapsed;
-        ControlsPanel.CornerRadius = new CornerRadius(0);
-        ControlsPanel.BorderThickness = new Thickness(0, 1, 0, 0);
-
-        var videoRow = showTop ? 1 : 0;
-        var videoRowSpan = RootGrid.RowDefinitions.Count - (showTop ? 1 : 0) - (showBottom ? 1 : 0);
-
-        Grid.SetRow(VideoPanel, videoRow);
-        Grid.SetRowSpan(VideoPanel, videoRowSpan);
+        // The video always owns the whole window. Showing or hiding the chrome only toggles its
+        // visibility, so the video surface is never resized by the hover bars.
+        Grid.SetRow(VideoPanel, 0);
+        Grid.SetRowSpan(VideoPanel, RootGrid.RowDefinitions.Count);
         VideoRow.Height = new GridLength(1, GridUnitType.Star);
         VideoPanel.Margin = new Thickness(0);
         VideoPanel.CornerRadius = new CornerRadius(0);
+    }
+
+    private void MoveChromeToWindowLayout()
+    {
+        if (ReferenceEquals(HeaderPanel.Parent, RootGrid))
+            return;
+
+        VideoOverlayLayer.Children.Remove(HeaderPanel);
+        RootGrid.Children.Add(HeaderPanel);
+        VideoOverlayLayer.Children.Remove(ControlsPanel);
+        RootGrid.Children.Add(ControlsPanel);
+
+        Grid.SetRow(HeaderPanel, 0);
+        Grid.SetRow(ControlsPanel, 2);
+
+        HeaderPanel.Margin = new Thickness(0, 0, 0, 8);
+        HeaderPanel.VerticalAlignment = VerticalAlignment.Stretch;
+        HeaderPanel.CornerRadius = new CornerRadius(8);
+        HeaderPanel.BorderThickness = new Thickness(1);
+        HeaderPanel.Background = _windowedHeaderBackground;
+
+        ControlsPanel.Margin = new Thickness(0);
+        ControlsPanel.VerticalAlignment = VerticalAlignment.Stretch;
+        ControlsPanel.CornerRadius = new CornerRadius(8);
+        ControlsPanel.BorderThickness = new Thickness(1);
+        ControlsPanel.Background = _windowedControlsBackground;
+    }
+
+    private void MoveChromeToVideoOverlay()
+    {
+        if (ReferenceEquals(HeaderPanel.Parent, VideoOverlayLayer))
+            return;
+
+        RootGrid.Children.Remove(HeaderPanel);
+        VideoOverlayLayer.Children.Add(HeaderPanel);
+        RootGrid.Children.Remove(ControlsPanel);
+        VideoOverlayLayer.Children.Add(ControlsPanel);
+
+        HeaderPanel.Margin = new Thickness(FloatingChromeMargin);
+        HeaderPanel.VerticalAlignment = VerticalAlignment.Top;
+        HeaderPanel.CornerRadius = new CornerRadius(8);
+        HeaderPanel.BorderThickness = new Thickness(1);
+        HeaderPanel.Background = FloatingChromeBackground;
+
+        ControlsPanel.Margin = new Thickness(FloatingChromeMargin, 0, FloatingChromeMargin, FloatingChromeMargin);
+        ControlsPanel.VerticalAlignment = VerticalAlignment.Bottom;
+        ControlsPanel.CornerRadius = new CornerRadius(8);
+        ControlsPanel.BorderThickness = new Thickness(1);
+        ControlsPanel.Background = FloatingChromeBackground;
+
+        WindowControlButtonsPanel.Visibility = Visibility.Visible;
+        MaximizeRestoreWindowButton.Content = "\uE923";
+        MaximizeRestoreWindowButton.ToolTip = UiText.RestoreWindow;
     }
 
     private void OnFullscreenHoverTimerTick(object? sender, EventArgs e)
@@ -383,9 +532,11 @@ public partial class MainWindow : Window
 
         var topHideLimit = Math.Max(
             TopHoverTriggerHeight,
+            FloatingChromeMargin +
             (HeaderPanel.ActualHeight > 0 ? HeaderPanel.ActualHeight : FallbackTopPanelHeight) + HoverExitBuffer);
         var bottomHideLimit = Math.Max(
             BottomHoverTriggerHeight,
+            FloatingChromeMargin +
             (ControlsPanel.ActualHeight > 0 ? ControlsPanel.ActualHeight : FallbackBottomPanelHeight) + HoverExitBuffer);
 
         var nextTopHovered = isInsideWindow &&
@@ -475,6 +626,10 @@ public partial class MainWindow : Window
     {
         _fullscreenHoverTimer.Stop();
         _shortcutOsdTimer.Stop();
+        _overlaySource?.RemoveHook(OnOverlayWindowMessage);
+        if (_isIdleAnimationRunning)
+            _idleAnimation?.Stop(EmptyScreenBackdrop);
+
         var window = _debugWindow;
         _debugWindow = null;
         window?.Close();
