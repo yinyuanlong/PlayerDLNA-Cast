@@ -132,6 +132,21 @@ public partial class MainWindow : Window
         return true;
     }
 
+    // Brings the window back when a second launch (or later the tray icon) asks for it.
+    public void ActivateFromBackground()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        Activate();
+
+        // Activate() is refused while another process owns the foreground; a brief topmost toggle
+        // is enough to bring the window forward.
+        Topmost = true;
+        Topmost = false;
+    }
+
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is MainViewModel oldVm)

@@ -15,11 +15,18 @@ public partial class App : Application
     private AudioSaveService? _audioSaveService;
     private AppSettingsStore? _settingsStore;
     private FileLog? _fileLog;
+    private SingleInstanceGuard? _singleInstance;
     private int _isExiting;
     private int _exitCleanupCompleted;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (!SingleInstanceGuard.TryAcquire(OnActivationRequested, out _singleInstance))
+        {
+            Shutdown();
+            return;
+        }
+
         base.OnStartup(e);
 
         var diagnostics = DiagnosticsOptions.FromStartupArgs(e.Args);
@@ -73,9 +80,15 @@ public partial class App : Application
         _airPlaySidecar?.Dispose();
         _device?.Dispose();
         _fileLog?.Dispose();
+        _singleInstance?.Dispose();
         Interlocked.Exchange(ref _exitCleanupCompleted, 1);
 
         base.OnExit(e);
+    }
+
+    private void OnActivationRequested()
+    {
+        Dispatcher.BeginInvoke(new Action(() => (MainWindow as MainWindow)?.ActivateFromBackground()));
     }
 
     private void BeginExitWatchdog()
