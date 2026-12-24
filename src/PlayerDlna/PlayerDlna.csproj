@@ -1,0 +1,39 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Version>0.1.5</Version>
+    <InformationalVersion>v0.1.5</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PlayerDlnaCopyLocalSidecars>true</PlayerDlnaCopyLocalSidecars>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="LibVLCSharp.WPF" Version="3.9.7.1" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.23.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AppIcon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\third_party\ffmpeg-static\ffmpeg.exe"
+             Link="tools\ffmpeg\ffmpeg.exe"
+             CopyToOutputDirectory="PreserveNewest"
+             Condition="'$(PlayerDlnaCopyLocalSidecars)' == 'true' and Exists('..\..\third_party\ffmpeg-static\ffmpeg.exe')" />
+    <Content Include="..\..\third_party\uxplay\**\*"
+             Exclude="..\..\third_party\uxplay\README.md;..\..\third_party\uxplay\.gitkeep;..\..\third_party\uxplay\compile_commands.json"
+             Link="tools\uxplay\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             Condition="'$(PlayerDlnaCopyLocalSidecars)' == 'true' and Exists('..\..\third_party\uxplay\uxplay-windows.exe')" />
+  </ItemGroup>
+
+</Project>
