@@ -43,6 +43,7 @@ public class DmrDevice : IDisposable
     private CancellationTokenSource? _recoveryCts;
     private DmrServiceState _state = DmrServiceState.Stopped;
     private string? _rebuildReason;
+    private string? _preferredIpAddress;
     private string _lastLoggedTransportState = "";
     private bool _stateNotificationFlushRunning;
     private TimeSpan _retryInterval = MinRetryInterval;
@@ -449,7 +450,7 @@ public class DmrDevice : IDisposable
         }
     }
 
-    private static bool IsNetworkReady(out string ipAddress)
+    private static bool IsNetworkReadyInternal(string? preferredIpAddress, out string ipAddress)
     {
         if (!NetworkInterface.GetIsNetworkAvailable())
         {
@@ -457,9 +458,37 @@ public class DmrDevice : IDisposable
             return false;
         }
 
+        // A user-picked adapter wins while it still exists and is up (VPN adapters come and go).
+        if (!string.IsNullOrWhiteSpace(preferredIpAddress) && NetworkAdapters.HasIpv4Address(preferredIpAddress))
+        {
+            ipAddress = preferredIpAddress;
+            return true;
+        }
+
         ipAddress = HttpServer.GetBestLocalIpAddress();
         return !string.IsNullOrWhiteSpace(ipAddress) &&
                !string.Equals(ipAddress, "127.0.0.1", StringComparison.Ordinal);
+    }
+
+    private bool IsNetworkReady(out string ipAddress) => IsNetworkReadyInternal(_preferredIpAddress, out ipAddress);
+
+    // Switches the binding adapter at runtime; the recovery loop rebuilds the service on it.
+    public void SetPreferredIpAddress(string? ipAddress)
+    {
+        lock (_lifecycleLock)
+        {
+            if (_preferredIpAddress == ipAddress)
+                return;
+
+            _preferredIpAddress = ipAddress;
+            _rebuildReason = "Adapter changed";
+            OnLog(ipAddress is null
+                ? "Adapter selection set to automatic"
+                : $"Adapter selection set to {ipAddress}");
+            ScheduleRecoveryLocked(NetworkRecoveryDebounce);
+        }
+
+        FlushPendingNotifications();
     }
 
     public void UpdatePlaybackProgress(PlaybackProgressSnapshot snapshot)

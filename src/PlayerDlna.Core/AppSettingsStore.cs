@@ -55,4 +55,7 @@ public sealed class AppSettingsStore
 public sealed class PlayerDlnaSettings
 {
     public string? LastAudioSaveDirectory { get; set; }
+
+    // The adapter the renderer binds to; null/empty means automatic.
+    public string? PreferredAdapterIp { get; set; }
 }

@@ -269,7 +269,10 @@ public class SsdpPublisher : IDisposable
         var client = new UdpClient(AddressFamily.InterNetwork);
         client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
         client.ExclusiveAddressUse = false;
-        client.Client.Bind(new IPEndPoint(IPAddress.Any, SsdpPort));
+        // Bind to the concrete address, not the wildcard: Windows' own SSDP Discovery service also
+        // holds UDP 1900, and with two wildcard bindings unicast M-SEARCH packets can be delivered
+        // to that service instead of this one. A specific binding wins the unicast delivery.
+        client.Client.Bind(new IPEndPoint(IPAddress.Parse(ip), SsdpPort));
         client.JoinMulticastGroup(MulticastAddress, IPAddress.Parse(ip));
         return client;
     }
