@@ -28,44 +28,63 @@
 - [x] 测试 43 项全过（37 单元 + 6 真实套接字，后者需 `PLAYERDLNA_NETWORK_TESTS=1`）
 - [x] 虚拟手机工具 `tools/ControllerSim`（discover/cast/scenario/serve，30 项回归检查）
 
-### 阶段2 Core（**已写完、未提交**，Core 编译通过）
-- [x] `SsdpPublisher` 监听绑定具体本机 IP（修单播搜索：Windows SSDP 服务也占 1900，通配绑定不可靠）
+### 阶段2 Core（已提交 `83a228b`）
+- [x] `SsdpPublisher` 监听绑定具体本机 IP
 - [x] `NetworkAdapters.cs`：网卡枚举 / `HasIpv4Address` / `PickBest`
 - [x] `Firewall.cs`：COM 检查入站放行规则；`AddAllowRule` 走 netsh + UAC
-- [x] `DmrDevice.SetPreferredIpAddress()` + 偏好地址优先解析
+- [x] `DmrDevice.SetPreferredIpAddress()` + 偏好地址优先解析；`DmrDevice.TransportState` 只读展示
 - [x] `PlayerDlnaSettings.PreferredAdapterIp`
 
-## 续接步骤
+### 阶段2 UI 诊断窗口（**代码完成、编译通过，运行时未实测**）
+- [x] `UiText.cs` 诊断相关双语文案 + `LocalizeServiceState`
+- [x] `DiagnosticsViewModel.cs`：服务状态/端点/传输状态/媒体、网卡下拉（含"自动"）、防火墙状态与一键修复、导出诊断包（zip：日志+设置+summary）、打开日志文件夹
+- [x] `DiagnosticsWindow.xaml(.cs)`（浅色，仿 DebugWindow）
+- [x] `MainViewModel.Diagnostics` 属性；`App.xaml.cs` 接线；`MainWindow.xaml` 头部"诊断"按钮 + `OnDiagnosticsClick`（单例窗口）
 
-### 第1步：验证并提交阶段2 Core
-1. `dotnet build PlayerDlna.sln`
-2. `dotnet test`；`PLAYERDLNA_NETWORK_TESTS=1 dotnet test`（先确认 PlayerDlna.exe 未运行）
-3. 提交（要点：单播修复原理、网卡偏好、防火墙辅助类）
+## ⚠️ 单播 M-SEARCH 调查结论（2026-12-25，已实测）
 
-### 第2步：阶段2 UI——诊断窗口
-- `UiText.cs` 增加双语键：Diagnostics/DiagnosticsTitle/FirewallLabel/FirewallOk/FirewallBlocked/FirewallFix/AdapterLabel/AdapterAuto/ServiceLabel/AddressLabel/TransportLabel/MediaLabel/ExportDiagnostics/OpenLogFolder/Exported
-- 新建 `DiagnosticsViewModel.cs`：持有 DmrDevice/VlcPlayerHost/AppSettingsStore/FileLog/日志回调；属性 ServiceState、Endpoint、网卡下拉（Ip=null 表示自动）、FirewallOk、CurrentUrl、PlayerState；命令 ApplyAdapter / FixFirewall / OpenLogFolder / ExportDiagnostics（ZipFile 打包 logs + settings.json + summary.txt 到桌面，explorer /select）
-- 新建 `DiagnosticsWindow.xaml(.cs)`，风格仿 DebugWindow（浅色 #F2F2F2）
-- `App.xaml.cs`：创建后挂到 `MainViewModel.Diagnostics`；`MainWindow.xaml` 头部"保存音频"旁加"诊断"按钮
+**现象**：组播发现正常；单播 M-SEARCH（直接发往本机 IP:1900）应用收不到。绑定具体 IP 的修复没有解决。
 
-### 第3步：阶段2 验证与提交
-- ControllerSim scenario 应达 30/30（单播转绿）
-- 实测诊断窗口：防火墙状态、网卡切换重建、导出 zip
-- 提交
+**证据链**：
+1. `netstat -ano -p UDP`：UDP 1900 被 **SSDPSRV 服务**（Windows SSDP Discovery，svchost PID 4696）占用，且它绑定的也是**具体地址**（10.222.105.208:1900 和 127.0.0.1:1900），不是通配。
+2. 干净测试（应用刚启动、只发一条单播 M-SEARCH、同机自发自收——同机流量走回环路径，**Windows 防火墙不拦回环**）：应用日志 M-SEARCH 行数 **delta=0**，确认应用套接字根本没收到包。
+3. 两个同地址、都带 ReuseAddress 的 socket，单播投递被 SSDPSRV 抢占。
 
-### 第4步：阶段3 日常好用（每项独立提交）
-- [ ] 托盘常驻 + 关闭到托盘（设置项）
-- [ ] 启动不强制全屏；"投屏自动全屏"选项
-- [ ] 投屏阻止休眠（SetThreadExecutionState）
-- [ ] 播放结束/失败 OSD 提示
-- [ ] 设置窗口 + 持久化（设备名/音量/窗口/启动行为）
-- [ ] 头部收纳（作者链接移入"关于"）
+**对真实使用的影响**：主流投屏应用用**组播**发现（正常工作）；单播只有缓存型控制器使用，属 best-effort，Windows 上有 SSDPSRV 就基本无解。
 
-### 第5步：阶段4 长期维护
-- [ ] GitHub Actions CI（网络测试在 CI 可能因无多播失败，需处理）
-- [ ] 升级 net10.0-windows（本机 SDK 10.0.400；验证 LibVLCSharp 兼容）
-- [ ] 版本 0.2.0；README/IMPLEMENTATION 更新
-- [ ] 许可梳理（UxPlay GPL 冻结不随默认包分发）
+**防火墙现状**：机器上**没有任何** PlayerDlna 的防火墙规则（`Get-NetFirewallApplicationFilter` 查无），但组播发现和用户的实际投屏是通的（原因待查——可能是首次运行弹窗允许过但规则按旧 exe 路径，或组播走了系统默认）。外部进来的单播和无规则的入站连接可能被拦，诊断窗口的防火墙修复项因此重要。
+
+## 续接步骤（给下一个 agent）
+
+### 第1步：诊断窗口运行时实测（应用全屏启动约 2 分钟，勿动键鼠）
+- 启动应用 → 用 UIA 点击"诊断"按钮（头部右侧，"保存音频"左边）→ 截图验证：服务状态=运行中、端点 http://<ip>:9199、网卡下拉有本机网卡、**防火墙状态应显示"未放行"**（本机无规则，是正确的检测结果）
+- 点"导出诊断包"验证 zip 生成到桌面（内容：日志+settings.json+diagnostics.txt），验证后删除该 zip
+- 点"添加放行规则"会弹 UAC——留给用户自己决定，不要自动点
+
+### 第2步：ControllerSim 场景调整（单播检查降级）
+- `tools/ControllerSim/Scenario.cs` 的 "discovered through unicast M-SEARCH" 检查：改为 **INFO**（当组播已应答时），输出里注明 Windows SSDPSRV 抢占单播、组播是真实发现路径；否则回归永远 29/30。目标：诚实可达 **30/30**
+- 顺带：`ControllerSim discover` 输出里可加一行解释
+
+### 第3步：提交阶段2 UI + 场景调整
+### 第4步：阶段3（托盘/不强制全屏/阻止休眠/OSD/设置窗口/头部收纳，每项独立提交）
+### 第5步：阶段4（CI/.NET 10/版本 0.2.0/许可）
+
+## 提交历史
+
+| 提交 | 内容 |
+|---|---|
+| `v0.1.5-baseline`（标签） | 基线：动效+悬浮工具栏+网络恢复 |
+| 单实例提交 | 第二实例唤起主窗口后退出 |
+| `492afff` | 阶段1：Core 拆分、协议重构、CrashGuard、日志轮转、43 项测试、ControllerSim |
+| `83a228b` | 阶段2 Core：SSDP 具体绑定、网卡偏好、防火墙辅助、计划文档 |
+| （本次） | 阶段2 UI：诊断窗口全套 |
+
+## 验证方式
+
+- 测试：`dotnet test`；网络测试设 `PLAYERDLNA_NETWORK_TESTS=1`，运行前确认 PlayerDlna.exe 未在跑
+- 端到端：启动应用 → `tools/ControllerSim/.../ControllerSim.exe scenario`
+- 冒烟：`--file-log` 启动，看 `%LOCALAPPDATA%\PlayerDlna\logs\playerdlna-<日期>.log`
+- 注意：应用启动即全屏，自动化验证期间不要操作键鼠
 
 ## 关键文件速查
 

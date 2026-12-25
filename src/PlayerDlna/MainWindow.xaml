@@ -265,14 +265,20 @@
                                   VerticalAlignment="Center"
                                   IsChecked="{Binding IsDebugVisible, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                     </StackPanel>
-                    <Button Style="{StaticResource DarkActionButtonStyle}"
-                            Content="{x:Static local:UiText.SaveAudio}"
-                            Width="104"
-                            Height="30"
-                            Margin="0,10,0,0"
-                            HorizontalAlignment="Right"
-                            Command="{Binding OpenSaveAudioCommand}"
-                            ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                        <Button Style="{StaticResource DarkActionButtonStyle}"
+                                Content="{x:Static local:UiText.Diagnostics}"
+                                Width="76"
+                                Height="30"
+                                Click="OnDiagnosticsClick"/>
+                        <Button Style="{StaticResource DarkActionButtonStyle}"
+                                Content="{x:Static local:UiText.SaveAudio}"
+                                Width="104"
+                                Height="30"
+                                Margin="12,0,0,0"
+                                Command="{Binding OpenSaveAudioCommand}"
+                                ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
+                    </StackPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="WindowControlButtonsPanel"

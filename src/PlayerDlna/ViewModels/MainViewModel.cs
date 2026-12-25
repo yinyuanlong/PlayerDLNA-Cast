@@ -60,6 +60,9 @@ public partial class MainViewModel : ObservableObject
     private bool _isShortcutSeekWorkerRunning;
     private bool _bonjourPromptAccepted;
 
+    // Built by App on startup; the 诊断 button opens it. Plain property: it is only passed through.
+    public DiagnosticsViewModel? Diagnostics { get; set; }
+
     public MainViewModel(
         DmrDevice device,
         VlcPlayerHost playerHost,

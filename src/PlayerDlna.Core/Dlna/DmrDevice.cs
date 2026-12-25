@@ -78,6 +78,7 @@ public class DmrDevice : IDisposable
     public string? IpAddress => _httpServer?.IpAddress;
     public int? Port => _httpServer?.Port;
     public DmrServiceState ServiceState => _state;
+    public string TransportState => _avTransport.TransportState;
 
     public DmrDevice(string? friendlyName = null, int port = 9199, DiagnosticsOptions? diagnostics = null)
     {

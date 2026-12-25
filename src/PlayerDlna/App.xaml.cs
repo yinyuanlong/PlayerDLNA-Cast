@@ -79,6 +79,7 @@ public partial class App : Application
             mainWindow.ToggleFullscreen);
 
         mainWindow.DataContext = viewModel;
+        viewModel.Diagnostics = new DiagnosticsViewModel(_device, _playerHost, _settingsStore, _fileLog, WriteLog);
         viewModel.IsFullscreen = mainWindow.ToggleFullscreen();
         mainWindow.Show();
 

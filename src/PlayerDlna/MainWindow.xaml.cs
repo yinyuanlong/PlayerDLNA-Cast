@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private readonly System.Windows.Media.Brush _windowedHeaderBackground;
     private readonly System.Windows.Media.Brush _windowedControlsBackground;
     private DebugWindow? _debugWindow;
+    private DiagnosticsWindow? _diagnosticsWindow;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
     private bool _isIdleAnimationRunning;
@@ -406,6 +407,29 @@ public partial class MainWindow : Window
     private void OnCloseWindowClick(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private void OnDiagnosticsClick(object sender, RoutedEventArgs e)
+    {
+        var viewModel = (DataContext as MainViewModel)?.Diagnostics;
+        if (viewModel is null)
+            return;
+
+        if (_diagnosticsWindow is { IsVisible: true })
+        {
+            viewModel.Refresh();
+            _diagnosticsWindow.Activate();
+            return;
+        }
+
+        viewModel.Refresh();
+        _diagnosticsWindow = new DiagnosticsWindow
+        {
+            Owner = this,
+            DataContext = viewModel
+        };
+        _diagnosticsWindow.Closed += (_, _) => _diagnosticsWindow = null;
+        _diagnosticsWindow.Show();
     }
 
     private void OnVolumeSliderCommit(object sender, RoutedEventArgs e)

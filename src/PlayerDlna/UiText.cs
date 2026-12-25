@@ -1,4 +1,5 @@
 using System.Globalization;
+using PlayerDlna.Dlna;
 
 namespace PlayerDlna;
 
@@ -119,6 +120,38 @@ internal static class UiText
     public static string Running => UseSimplifiedChinese ? "运行中" : "Running";
     public static string Unavailable => UseSimplifiedChinese ? "不可用" : "Unavailable";
     public static string NotFound => UseSimplifiedChinese ? "未找到" : "Not found";
+
+    public static string Diagnostics => UseSimplifiedChinese ? "诊断" : "Diagnostics";
+    public static string DiagnosticsTitle => UseSimplifiedChinese
+        ? $"PlayerDlna {ApplicationInfo.Version} - 诊断"
+        : $"PlayerDlna {ApplicationInfo.Version} - Diagnostics";
+    public static string DiagnosticsService => UseSimplifiedChinese ? "服务" : "Service";
+    public static string DiagnosticsEndpoint => UseSimplifiedChinese ? "监听地址" : "Listening at";
+    public static string DiagnosticsTransport => UseSimplifiedChinese ? "传输状态" : "Transport state";
+    public static string DiagnosticsMedia => UseSimplifiedChinese ? "当前媒体" : "Current media";
+    public static string DiagnosticsAdapter => UseSimplifiedChinese ? "网络适配器（切换后服务自动重建）" : "Network adapter (the service rebuilds after switching)";
+    public static string AdapterAuto => UseSimplifiedChinese ? "自动选择" : "Automatic";
+    public static string DiagnosticsFirewall => UseSimplifiedChinese ? "防火墙" : "Firewall";
+    public static string FirewallOk => UseSimplifiedChinese
+        ? "已放行本程序的入站连接。"
+        : "Inbound connections for this app are allowed.";
+    public static string FirewallBlocked => UseSimplifiedChinese
+        ? "未放行本程序，手机可能无法投屏。点击下方按钮修复（需要一次管理员确认）。"
+        : "Inbound connections are blocked; phones may not reach the renderer. Use the button below to fix it (one admin confirmation).";
+    public static string FirewallFix => UseSimplifiedChinese ? "添加放行规则" : "Add firewall rule";
+    public static string DiagnosticsExport => UseSimplifiedChinese ? "导出诊断包" : "Export diagnostics";
+    public static string DiagnosticsOpenLogs => UseSimplifiedChinese ? "打开日志文件夹" : "Open log folder";
+    public static string DiagnosticsRefresh => UseSimplifiedChinese ? "刷新" : "Refresh";
+    public static string DiagnosticsExported(string path) => UseSimplifiedChinese
+        ? $"已导出: {path}"
+        : $"Exported: {path}";
+
+    public static string LocalizeServiceState(DmrServiceState state) => state switch
+    {
+        DmrServiceState.Ready => Running,
+        DmrServiceState.WaitingForNetwork => WaitingForNetwork,
+        _ => NotStarted
+    };
 
     public static string AirPlayControlsAvailable => UseSimplifiedChinese
         ? "AirPlay 控制可在此处用于诊断。"
