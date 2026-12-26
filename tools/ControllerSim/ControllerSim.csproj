@@ -4,7 +4,7 @@
        renderer end to end without a real casting app. Not part of the shipped product. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>PlayerDlna.ControllerSim</RootNamespace>

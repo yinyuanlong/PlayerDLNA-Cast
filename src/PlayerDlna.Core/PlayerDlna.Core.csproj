@@ -3,7 +3,7 @@
   <!-- Protocol and playback core without any UI dependency, so it can be unit tested and driven by
        the ControllerSim tool. Namespaces stay in the PlayerDlna.* family on purpose. -->
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>PlayerDlna</RootNamespace>
