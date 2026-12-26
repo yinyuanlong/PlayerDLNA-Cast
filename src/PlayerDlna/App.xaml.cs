@@ -20,6 +20,9 @@ public partial class App : Application
     private FileLog? _fileLog;
     private SingleInstanceGuard? _singleInstance;
     private readonly Queue<DateTime> _uiExceptionTimes = new();
+    private readonly object _volumeSaveLock = new();
+    private CancellationTokenSource? _volumeSaveCts;
+    private int? _pendingVolumeSave;
     private int _isExiting;
     private int _exitCleanupCompleted;
 
@@ -38,11 +41,14 @@ public partial class App : Application
         WriteLog($"PlayerDlna {ApplicationInfo.Version} starting on {Environment.OSVersion} (args: {string.Join(' ', e.Args)})");
         InstallCrashHandling();
 
+        _settingsStore = new AppSettingsStore(WriteLog);
+        var initialSettings = _settingsStore.Load();
+
         _device = new DmrDevice(diagnostics: diagnostics);
-        _playerHost = new VlcPlayerHost();
+        _playerHost = new VlcPlayerHost(initialSettings.Volume);
+        _playerHost.UpdatePlaybackProfile(AppSettingsStore.ParsePlaybackProfile(initialSettings.PlaybackProfile));
         _ = _playerHost.InitializeAsync();
         _airPlaySidecar = new AirPlaySidecarService();
-        _settingsStore = new AppSettingsStore(WriteLog);
         _audioSaveService = new AudioSaveService(WriteLog);
 
         if (_fileLog is not null)
@@ -59,7 +65,12 @@ public partial class App : Application
         _playerHost.PlaybackStateChanged += state => _device.UpdateTransportState(
             MapTransportState(state),
             state == PlayerPlaybackState.Error ? "ERROR_OCCURRED" : "OK");
-        _playerHost.VolumeChanged += volume => _device.UpdateVolume(volume);
+        _playerHost.VolumeChanged += volume =>
+        {
+            _device.UpdateVolume(volume);
+            ScheduleVolumeSave(volume);
+        };
+        _device.UpdateVolume(_playerHost.Volume);
 
         _device.PlayRequested += () => _playerHost.Play();
         _device.PauseRequested += () => _playerHost.Pause();
@@ -80,6 +91,7 @@ public partial class App : Application
 
         mainWindow.DataContext = viewModel;
         viewModel.Diagnostics = new DiagnosticsViewModel(_device, _playerHost, _settingsStore, _fileLog, WriteLog);
+        viewModel.Settings = new SettingsViewModel(_playerHost, _settingsStore);
         viewModel.IsFullscreen = mainWindow.ToggleFullscreen();
         mainWindow.Show();
 
@@ -89,6 +101,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         BeginExitWatchdog();
+        FlushPendingVolumeSave();
 
         _playerHost?.Dispose();
         _airPlaySidecar?.Dispose();
@@ -98,6 +111,55 @@ public partial class App : Application
         Interlocked.Exchange(ref _exitCleanupCompleted, 1);
 
         base.OnExit(e);
+    }
+
+    private void ScheduleVolumeSave(int volume)
+    {
+        CancellationToken token;
+        lock (_volumeSaveLock)
+        {
+            _pendingVolumeSave = Math.Clamp(volume, 0, 100);
+            _volumeSaveCts?.Cancel();
+            _volumeSaveCts?.Dispose();
+            _volumeSaveCts = new CancellationTokenSource();
+            token = _volumeSaveCts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(500, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            FlushPendingVolumeSave(token);
+        });
+    }
+
+    private void FlushPendingVolumeSave(CancellationToken? expectedToken = null)
+    {
+        int? volumeToSave;
+        lock (_volumeSaveLock)
+        {
+            if (expectedToken is { } token && token.IsCancellationRequested)
+                return;
+
+            volumeToSave = _pendingVolumeSave;
+            _pendingVolumeSave = null;
+            if (expectedToken is null)
+            {
+                _volumeSaveCts?.Cancel();
+                _volumeSaveCts?.Dispose();
+                _volumeSaveCts = null;
+            }
+        }
+
+        if (volumeToSave is { } vol)
+            _settingsStore?.Update(s => s.Volume = vol);
     }
 
     private void OnActivationRequested()

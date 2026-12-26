@@ -91,12 +91,10 @@ public partial class DiagnosticsViewModel : ObservableObject
         if (_suppressAdapterChanged || value is null)
             return;
 
-        var settings = _settingsStore.Load();
-        if (settings.PreferredAdapterIp == value.Ip)
+        if (_settingsStore.Load().PreferredAdapterIp == value.Ip)
             return;
 
-        settings.PreferredAdapterIp = value.Ip;
-        _settingsStore.Save(settings);
+        _settingsStore.Update(s => s.PreferredAdapterIp = value.Ip);
         _device.SetPreferredIpAddress(value.Ip);
     }
 

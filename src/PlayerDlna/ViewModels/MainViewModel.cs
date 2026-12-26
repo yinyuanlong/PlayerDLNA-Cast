@@ -60,8 +60,9 @@ public partial class MainViewModel : ObservableObject
     private bool _isShortcutSeekWorkerRunning;
     private bool _bonjourPromptAccepted;
 
-    // Built by App on startup; the 诊断 button opens it. Plain property: it is only passed through.
+    // Built by App on startup; the 诊断 and 设置 buttons open them. Plain properties: passed through only.
     public DiagnosticsViewModel? Diagnostics { get; set; }
+    public SettingsViewModel? Settings { get; set; }
 
     public MainViewModel(
         DmrDevice device,

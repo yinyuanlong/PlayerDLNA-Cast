@@ -63,8 +63,9 @@ public sealed class VlcPlayerHost : IDisposable
     // both derive from it.
     public PlayerPlaybackState State => _playbackState;
 
-    public VlcPlayerHost()
+    public VlcPlayerHost(int initialVolume = 80)
     {
+        _volume = Math.Clamp(initialVolume, 0, 100);
         _diagnosticsTimer = new System.Timers.Timer(1000)
         {
             AutoReset = true,
@@ -537,6 +538,13 @@ public sealed class VlcPlayerHost : IDisposable
                 ":http-reconnect=true",
                 ":adaptive-use-access=true"
             ],
+            PlaybackProfile.FastStart =>
+            [
+                ":network-caching=1000",
+                ":live-caching=1000",
+                ":http-reconnect=true",
+                ":adaptive-use-access=true"
+            ],
             _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, null)
         };
     }
@@ -783,7 +791,8 @@ public enum PlayerPlaybackState
 
 public enum PlaybackProfile
 {
-    StableContinuous
+    StableContinuous,
+    FastStart
 }
 
 public readonly record struct PlaybackDiagnosticsSnapshot(

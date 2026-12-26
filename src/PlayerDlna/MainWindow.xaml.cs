@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private readonly System.Windows.Media.Brush _windowedControlsBackground;
     private DebugWindow? _debugWindow;
     private DiagnosticsWindow? _diagnosticsWindow;
+    private SettingsWindow? _settingsWindow;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
     private bool _isIdleAnimationRunning;
@@ -409,6 +410,29 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    {
+        var viewModel = (DataContext as MainViewModel)?.Settings;
+        if (viewModel is null)
+            return;
+
+        if (_settingsWindow is { IsVisible: true })
+        {
+            viewModel.Refresh();
+            _settingsWindow.Activate();
+            return;
+        }
+
+        viewModel.Refresh();
+        _settingsWindow = new SettingsWindow
+        {
+            Owner = this,
+            DataContext = viewModel
+        };
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+    }
+
     private void OnDiagnosticsClick(object sender, RoutedEventArgs e)
     {
         var viewModel = (DataContext as MainViewModel)?.Diagnostics;
@@ -672,5 +696,13 @@ public partial class MainWindow : Window
         var window = _debugWindow;
         _debugWindow = null;
         window?.Close();
+
+        var diagnostics = _diagnosticsWindow;
+        _diagnosticsWindow = null;
+        diagnostics?.Close();
+
+        var settings = _settingsWindow;
+        _settingsWindow = null;
+        settings?.Close();
     }
 }

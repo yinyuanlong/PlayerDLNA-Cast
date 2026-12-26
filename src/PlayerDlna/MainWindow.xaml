@@ -267,9 +267,15 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
                         <Button Style="{StaticResource DarkActionButtonStyle}"
+                                Content="{x:Static local:UiText.Settings}"
+                                Width="76"
+                                Height="30"
+                                Click="OnSettingsClick"/>
+                        <Button Style="{StaticResource DarkActionButtonStyle}"
                                 Content="{x:Static local:UiText.Diagnostics}"
                                 Width="76"
                                 Height="30"
+                                Margin="12,0,0,0"
                                 Click="OnDiagnosticsClick"/>
                         <Button Style="{StaticResource DarkActionButtonStyle}"
                                 Content="{x:Static local:UiText.SaveAudio}"

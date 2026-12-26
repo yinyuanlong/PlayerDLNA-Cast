@@ -113,9 +113,7 @@ public partial class AudioSaveWindowViewModel : ObservableObject
         IsProgressIndeterminate = _durationMs <= 0;
         _saveCts = new CancellationTokenSource();
 
-        var settings = _settingsStore.Load();
-        settings.LastAudioSaveDirectory = OutputDirectory;
-        _settingsStore.Save(settings);
+        _settingsStore.Update(s => s.LastAudioSaveDirectory = OutputDirectory);
 
         var progress = new Progress<AudioSaveProgress>(UpdateProgress);
         var request = new AudioSaveRequest(_sourceUrl, OutputDirectory, _baseFileName, SelectedFormat.Format, _durationMs);

@@ -122,6 +122,21 @@ internal static class UiText
     public static string NotFound => UseSimplifiedChinese ? "未找到" : "Not found";
 
     public static string Diagnostics => UseSimplifiedChinese ? "诊断" : "Diagnostics";
+    public static string Settings => UseSimplifiedChinese ? "设置" : "Settings";
+    public static string SettingsTitle => UseSimplifiedChinese
+        ? $"PlayerDlna {ApplicationInfo.Version} - 设置"
+        : $"PlayerDlna {ApplicationInfo.Version} - Settings";
+    public static string SettingsPlaybackProfile => UseSimplifiedChinese ? "起播速度" : "Startup speed";
+    public static string SettingsPlaybackProfileHint => UseSimplifiedChinese
+        ? "切换后对下一次投屏生效。"
+        : "Takes effect on the next cast.";
+    public static string SettingsProfileStable => UseSimplifiedChinese
+        ? "稳定优先（默认，缓冲 5–8 秒）"
+        : "Stable continuous (default, 5–8s cache)";
+    public static string SettingsProfileFastStart => UseSimplifiedChinese
+        ? "快速起播（缓冲 1 秒，弱网可能更易卡顿）"
+        : "Fast start (1s cache, less buffering on weak networks)";
+    public static string SettingsRememberedVolume => UseSimplifiedChinese ? "已记住音量" : "Remembered volume";
     public static string DiagnosticsTitle => UseSimplifiedChinese
         ? $"PlayerDlna {ApplicationInfo.Version} - 诊断"
         : $"PlayerDlna {ApplicationInfo.Version} - Diagnostics";
