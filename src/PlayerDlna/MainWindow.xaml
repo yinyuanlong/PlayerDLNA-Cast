@@ -514,26 +514,41 @@
                             </Grid>
                         </Border>
 
+                        <!-- Mirrors the product page toast: centered over the video. On the welcome screen it
+                             stays near the top so it does not cover the title (hence the style trigger). -->
                         <Border x:Name="ShortcutOsdPanel"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Top"
-                                Margin="0,48,0,0"
-                                Padding="18,10"
+                                Padding="18,9"
                                 CornerRadius="22"
-                                Background="#D9141820"
-                                BorderBrush="#40FFFFFF"
+                                Background="#E0141820"
+                                BorderBrush="#38FFFFFF"
                                 BorderThickness="1"
                                 IsHitTestVisible="False"
                                 Visibility="Collapsed">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="0"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsEmptyScreen, Mode=OneWay}" Value="True">
+                                            <Setter Property="VerticalAlignment" Value="Top"/>
+                                            <Setter Property="Margin" Value="0,48,0,0"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="30" ShadowDepth="10" Opacity="0.45"/>
+                            </Border.Effect>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="ShortcutOsdIcon"
                                            FontFamily="Segoe MDL2 Assets"
                                            FontSize="16"
                                            Foreground="#7AB8FF"
                                            VerticalAlignment="Center"
-                                           Margin="0,0,10,0"/>
+                                           Margin="0,0,8,0"/>
                                 <TextBlock x:Name="ShortcutOsdText"
-                                           FontSize="15"
+                                           FontSize="14"
                                            FontWeight="SemiBold"
                                            Foreground="#F5F7FA"
                                            VerticalAlignment="Center"/>

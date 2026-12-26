@@ -135,8 +135,9 @@ internal static class UiText
         : "Stable continuous (default, 5–8s cache)";
     public static string SettingsProfileFastStart => UseSimplifiedChinese
         ? "快速起播（缓冲 1 秒，弱网可能更易卡顿）"
-        : "Fast start (1s cache, less buffering on weak networks)";
+        : "Fast start (1s cache, may stutter on weak networks)";
     public static string SettingsRememberedVolume => UseSimplifiedChinese ? "已记住音量" : "Remembered volume";
+    public static string SettingsBadgeLive => UseSimplifiedChinese ? "实时持久化" : "Saved instantly";
     public static string DiagnosticsTitle => UseSimplifiedChinese
         ? $"PlayerDlna {ApplicationInfo.Version} - 诊断"
         : $"PlayerDlna {ApplicationInfo.Version} - Diagnostics";
