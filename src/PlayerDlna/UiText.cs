@@ -43,6 +43,7 @@ internal static class UiText
     public static string Pause => UseSimplifiedChinese ? "暂停" : "Pause";
     public static string PlayShortcutHint => UseSimplifiedChinese ? "播放 (空格)" : "Play (Space)";
     public static string PauseShortcutHint => UseSimplifiedChinese ? "暂停 (空格)" : "Pause (Space)";
+    public static string PlayPauseAction => UseSimplifiedChinese ? "播放 / 暂停 (空格)" : "Play / Pause (Space)";
     public static string Stop => UseSimplifiedChinese ? "停止" : "Stop";
     public static string Volume => UseSimplifiedChinese ? "音量" : "Volume";
     public static string PlaybackSliderHint => UseSimplifiedChinese

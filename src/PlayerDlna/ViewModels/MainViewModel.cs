@@ -36,6 +36,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private double _playbackDurationMs = 1;
     [ObservableProperty] private bool _isSeekable;
     [ObservableProperty] private bool _canSeek;
+    [ObservableProperty] private bool _isPlayerPlaying;
     [ObservableProperty] private double _volume;
     [ObservableProperty] private string _volumeText = "50%";
     [ObservableProperty] private string _airPlayStatus = UiText.NotStarted;
@@ -331,6 +332,7 @@ public partial class MainViewModel : ObservableObject
                 _ => DeviceStatus
             };
             DeviceStatus = nextStatus;
+            IsPlayerPlaying = state == PlayerPlaybackState.Playing;
         });
     }
 

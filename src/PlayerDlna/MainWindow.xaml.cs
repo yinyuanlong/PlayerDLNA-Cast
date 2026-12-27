@@ -565,6 +565,15 @@ public partial class MainWindow : Window
         _diagnosticsWindow.Show();
     }
 
+    private void OnTogglePlayPauseClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            var feedback = vm.TogglePlayPauseByShortcut();
+            ShowShortcutOsd(feedback.IconGlyph, feedback.Message);
+        }
+    }
+
     private void OnVolumeSliderCommit(object sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel vm)

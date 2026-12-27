@@ -580,16 +580,22 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
+                                <!-- One toggle instead of two buttons: the glyph shows what a click does
+                                     (pause while playing, play otherwise), the same logic as Space. -->
                                 <Button Grid.Column="0"
-                                        Style="{StaticResource IconButtonStyle}"
-                                        Content="&#xE768;"
-                                        ToolTip="{x:Static local:UiText.PlayShortcutHint}"
-                                        Command="{Binding PlayCommand}"/>
-                                <Button Grid.Column="2"
-                                        Style="{StaticResource IconButtonStyle}"
-                                        Content="&#xE769;"
-                                        ToolTip="{x:Static local:UiText.PauseShortcutHint}"
-                                        Command="{Binding PauseCommand}"/>
+                                        Click="OnTogglePlayPauseClick"
+                                        ToolTip="{x:Static local:UiText.PlayPauseAction}">
+                                    <Button.Style>
+                                        <Style BasedOn="{StaticResource IconButtonStyle}" TargetType="Button">
+                                            <Setter Property="Content" Value="&#xE768;"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPlayerPlaying, Mode=OneWay}" Value="True">
+                                                    <Setter Property="Content" Value="&#xE769;"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
                                 <Button Grid.Column="4"
                                         Style="{StaticResource IconButtonStyle}"
                                         Content="&#xE71A;"
