@@ -401,7 +401,7 @@
         radial-gradient(circle at 60% 45%, rgba(77, 148, 255, 0.24), transparent 55%),
         linear-gradient(135deg, #0d111a 0%, #162032 50%, #0b0e14 100%);
       position: relative;
-      padding: 14px;
+      padding: 0;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -410,7 +410,7 @@
     .floating-bar {
       background: rgba(24, 28, 36, 0.92);
       border: 1px solid #2b3545;
-      border-radius: 10px;
+      border-radius: 0;
       padding: 10px 14px;
       display: flex;
       align-items: center;
@@ -939,11 +939,12 @@
               <div class="video-stage">
                 <div class="floating-bar">
                   <div class="bar-left">
-                    <span><strong style="color:#f2f4f8;">设备:</strong> <span style="color:#a4b0c2;">PlayerDlna</span></span>
+                    <span><strong style="color:#f2f4f8;">设备:</strong> <span style="color:#a4b0c2;">DESKTOP-ABC123</span></span>
                     <span><strong style="color:#f2f4f8;">状态:</strong> <span style="color:#66bb6a;">播放中</span></span>
                     <span><strong style="color:#f2f4f8;">AirPlay:</strong> <span style="color:#7ab8ff;">运行中</span></span>
                   </div>
                   <div class="bar-right">
+                    <span class="mini-btn">官网</span>
                     <span class="mini-btn">设置</span>
                     <span class="mini-btn">诊断</span>
                     <span class="mini-btn">保存音频</span>
@@ -1031,8 +1032,8 @@
                 <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
               </svg>
             </div>
-            <h3>启动全屏 & 悬浮工具栏</h3>
-            <p>启动即进入深色全屏欢迎页，鼠标移入顶部或底部自动悬浮呼出信息与播放控制栏，不挤压视频画面。</p>
+            <h3>贴边工具栏 & 悬浮呼出</h3>
+            <p>顶栏、底栏贴着画面上下边缘通栏显示。全屏或播放时鼠标移入顶部或底部自动呼出，不挤压视频画面；窗口模式下未播放时两栏常驻。</p>
           </article>
 
           <article class="feature-card">
@@ -1054,8 +1055,8 @@
                 <line x1="12" y1="20" x2="12.01" y2="20"/>
               </svg>
             </div>
-            <h3>断网恢复自动重连</h3>
-            <p>监听系统网络变化与 SSDP 套接字异常，断网、切换 Wi-Fi 或电脑休眠唤醒后自动重建服务，告别手动重启。</p>
+            <h3>断网自动恢复</h3>
+            <p>有网就自动监听；断网自动停止投屏服务并等待，网络恢复后几秒内自动重新可被发现，无需重启软件。</p>
           </article>
 
           <article class="feature-card">
@@ -1100,14 +1101,14 @@
         <div class="section-head">
           <div class="section-kicker">高效操控</div>
           <h2>全键盘快捷键与实时 OSD 提示</h2>
-          <p>无需呼出鼠标工具栏，全屏观影时也能盲操控制，每次按键顶部都会显示直观反馈。</p>
+          <p>无需呼出鼠标工具栏，全屏观影时也能盲操控制，每次按键画面中央都会显示直观反馈。</p>
         </div>
 
         <div class="shortcut-grid">
           <div class="shortcut-card">
             <div class="keycaps"><kbd>Space</kbd></div>
             <h4>播放 / 暂停</h4>
-            <p>随时切换播放状态，顶部浮层即时反馈。</p>
+            <p>随时切换播放状态，画面中央的提示条即时反馈。</p>
           </div>
           <div class="shortcut-card">
             <div class="keycaps"><kbd>←</kbd><kbd>→</kbd></div>
@@ -1151,7 +1152,7 @@
           <div class="step-card">
             <span class="step-num">3</span>
             <h3>发起投屏播放</h3>
-            <p>在手机视频播放页点击「TV 投屏」，选择列表中显示的 <strong>PlayerDlna</strong> 设备即可在电脑大屏播放。</p>
+            <p>在手机视频播放页点击「TV 投屏」，选择列表中显示的 <strong>电脑名</strong> 设备（与本机计算机名相同）即可在电脑大屏播放。</p>
           </div>
         </div>
       </div>
