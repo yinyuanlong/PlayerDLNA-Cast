@@ -75,7 +75,8 @@ public class DmrDevice : IDisposable
     public DmrDevice(string? friendlyName = null, int port = 9199, DiagnosticsOptions? diagnostics = null)
     {
         _uuid = GenerateUuid();
-        _friendlyName = friendlyName ?? $"PlayerDlna ({Environment.MachineName})";
+        // Phones show this name in their cast lists, so it is the computer's own name and nothing else.
+        _friendlyName = friendlyName ?? Environment.MachineName;
         _port = port;
         _diagnostics = diagnostics ?? new DiagnosticsOptions();
 
