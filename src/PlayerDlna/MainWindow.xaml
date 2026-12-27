@@ -392,14 +392,6 @@
                                             <Run Text="{x:Static local:UiText.StatusLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
                                             <Run Text="{Binding DeviceStatus, Mode=OneWay}" Foreground="#66BB6A"/>
                                         </TextBlock>
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,6,12,0"
-                                                   Visibility="{Binding IsAirPlayAvailable, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <Run Text="AirPlay: " FontWeight="SemiBold" Foreground="#9BA6B5"/>
-                                            <Run Text="{Binding AirPlayStatus, Mode=OneWay}" Foreground="#7AB8FF"/>
-                                            <Run Text=" (" Foreground="#7C8696"/>
-                                            <Run Text="{Binding AirPlayName, Mode=OneWay}" Foreground="#7C8696"/>
-                                            <Run Text=")" Foreground="#7C8696"/>
-                                        </TextBlock>
                                     </Grid>
                                 </StackPanel>
 

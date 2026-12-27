@@ -106,7 +106,9 @@ public partial class MainViewModel : ObservableObject
         AirPlayArguments = _airPlaySidecar.ExtraArguments.Count == 0
             ? "-n " + _airPlaySidecar.FriendlyName
             : "-n " + _airPlaySidecar.FriendlyName + " " + string.Join(' ', _airPlaySidecar.ExtraArguments);
-        IsAirPlayAvailable = _airPlaySidecar.IsAvailable;
+        // AirPlay is off by default and never started, so the UI never advertises it either; the
+        // welcome hint below falls back to the DLNA-only wording.
+        IsAirPlayAvailable = false;
         IsEmptyScreen = !_playerHost.HasActiveVideo;
         UpdateCanSaveAudio();
     }
@@ -144,9 +146,11 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    // AirPlay stays off by default: only the DLNA renderer starts with the app. To bring it back,
+    // run StartAirPlaySidecar() next to the device start (it still prompts about Bonjour).
     private async Task StartNetworkServicesAsync()
     {
-        var deviceTask = Task.Run(() =>
+        await Task.Run(() =>
         {
             try
             {
@@ -157,11 +161,7 @@ public partial class MainViewModel : ObservableObject
                 Dispatch(() => DeviceStatus = UiText.StartFailed);
                 OnLog($"Start failed: {ex.Message}");
             }
-        });
-
-        var airPlayTask = Task.Run(() => StartAirPlaySidecar());
-
-        await Task.WhenAll(deviceTask, airPlayTask).ConfigureAwait(false);
+        }).ConfigureAwait(false);
     }
 
     [RelayCommand]
