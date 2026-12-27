@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:PlayerDlna"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Title="{x:Static local:UiText.AppTitle}"
-        Height="720"
+        Height="630"
         Width="1180"
         MinHeight="420"
         MinWidth="760"
