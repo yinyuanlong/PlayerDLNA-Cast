@@ -1,7 +1,10 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -9,6 +12,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Media3D;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using PlayerDlna.ViewModels;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -17,8 +21,8 @@ namespace PlayerDlna;
 
 public partial class MainWindow : Window
 {
-    private const double TopHoverTriggerHeight = 28;
-    private const double BottomHoverTriggerHeight = 28;
+    private const double TopHoverTriggerHeight = 32;
+    private const double BottomHoverTriggerHeight = 32;
     private const double HoverExitBuffer = 12;
     private const double FloatingChromeMargin = 16;
     private const double FallbackTopPanelHeight = 120;
@@ -31,41 +35,40 @@ public partial class MainWindow : Window
     private const double IdleRippleEndScale = 2.6;
     private static readonly TimeSpan IdleRipplePeriod = TimeSpan.FromSeconds(3.2);
     private static readonly TimeSpan IdleStatusDotPeriod = TimeSpan.FromSeconds(1.6);
+    private const int WmGetMinMaxInfo = 0x0024;
     private const int WmMouseActivate = 0x0021;
+    private const int WmNcLButtonDown = 0x00A1;
     private const int MaNoActivate = 3;
+    private const int HtCaption = 2;
+    private const uint MonitorDefaultToNearest = 0x00000002;
 
-    private static readonly SolidColorBrush FloatingChromeBackground = CreateFrozenBrush(0xF2, 0x18, 0x1C, 0x24);
-
-    private readonly DispatcherTimer _fullscreenHoverTimer;
+    private readonly DispatcherTimer _chromeHoverTimer;
     private readonly DispatcherTimer _shortcutOsdTimer;
-    private readonly System.Windows.Media.Brush _windowedHeaderBackground;
-    private readonly System.Windows.Media.Brush _windowedControlsBackground;
+    private readonly WindowChrome? _windowedChrome;
     private DebugWindow? _debugWindow;
     private DiagnosticsWindow? _diagnosticsWindow;
     private SettingsWindow? _settingsWindow;
+    private HwndSource? _mainSource;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
     private bool _isIdleAnimationRunning;
     private bool _isFullscreen;
+    private bool _hasWindowedBounds;
     private bool _isTopPanelHovered;
     private bool _isBottomPanelHovered;
     private DateTime _lastSeekShortcutStepUtc = DateTime.MinValue;
     private DateTime _lastVolumeShortcutStepUtc = DateTime.MinValue;
-    private WindowState _savedWindowState;
-    private WindowStyle _savedWindowStyle;
-    private ResizeMode _savedResizeMode;
-    private GridLength _savedVideoRowHeight;
+    private WindowState _savedWindowState = WindowState.Normal;
 
     public MainWindow()
     {
         InitializeComponent();
-        _windowedHeaderBackground = HeaderPanel.Background;
-        _windowedControlsBackground = ControlsPanel.Background;
-        _fullscreenHoverTimer = new DispatcherTimer
+        _windowedChrome = WindowChrome.GetWindowChrome(this);
+        _chromeHoverTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(50)
         };
-        _fullscreenHoverTimer.Tick += OnFullscreenHoverTimerTick;
+        _chromeHoverTimer.Tick += OnChromeHoverTimerTick;
         _shortcutOsdTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(ShortcutOsdDurationMs)
@@ -77,14 +80,28 @@ public partial class MainWindow : Window
         PreviewKeyUp += OnWindowPreviewKeyUp;
         Deactivated += OnWindowDeactivated;
         StateChanged += OnWindowStateChanged;
+        LocationChanged += OnWindowBoundsChanged;
+        SizeChanged += OnWindowBoundsChanged;
         Closed += OnClosed;
+
+        ApplyWindowChromeState();
+        _chromeHoverTimer.Start();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (PresentationSource.FromVisual(this) is HwndSource source)
+        {
+            _mainSource = source;
+            source.AddHook(OnMainWindowMessage);
+        }
     }
 
     public bool ToggleFullscreen()
     {
         if (_isFullscreen)
         {
-            _fullscreenHoverTimer.Stop();
             _isTopPanelHovered = false;
             _isBottomPanelHovered = false;
 
@@ -97,29 +114,40 @@ public partial class MainWindow : Window
             {
             }
 
-            WindowStyle = _savedWindowStyle;
-            ResizeMode = _savedResizeMode;
-            WindowState = _savedWindowState;
-            Background = System.Windows.Media.Brushes.Black;
-            RootGrid.Margin = new Thickness(16);
             _isFullscreen = false;
-            ApplyPlayerChromeLayout();
+            WindowChrome.SetWindowChrome(this, _windowedChrome);
+            ResizeMode = ResizeMode.CanResize;
+
+            if (_savedWindowState == WindowState.Maximized)
+            {
+                // Re-trigger WM_GETMINMAXINFO so the window snaps back to rcWork (showing the taskbar).
+                WindowState = WindowState.Normal;
+                WindowState = WindowState.Maximized;
+            }
+            else
+            {
+                WindowState = WindowState.Normal;
+                CenterWindowIfNeeded();
+            }
+
+            ApplyWindowChromeState();
             return false;
         }
 
-        _savedWindowState = WindowState;
-        _savedWindowStyle = WindowStyle;
-        _savedResizeMode = ResizeMode;
-        _savedVideoRowHeight = VideoRow.Height;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        WindowState = WindowState.Maximized;
-        Background = System.Windows.Media.Brushes.Black;
-        RootGrid.Margin = new Thickness(0);
+        _savedWindowState = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
         _isTopPanelHovered = false;
         _isBottomPanelHovered = false;
         _isFullscreen = true;
-        ApplyPlayerChromeLayout();
+        WindowChrome.SetWindowChrome(this, null);
+        ResizeMode = ResizeMode.NoResize;
+
+        // If already maximized in windowed mode, cycle Normal -> Maximized to re-query WM_GETMINMAXINFO
+        // for the full monitor bounds (covering the taskbar).
+        if (WindowState == WindowState.Maximized)
+            WindowState = WindowState.Normal;
+        WindowState = WindowState.Maximized;
+
+        ApplyWindowChromeState();
 
         try
         {
@@ -130,7 +158,6 @@ public partial class MainWindow : Window
         {
         }
 
-        _fullscreenHoverTimer.Start();
         return true;
     }
 
@@ -378,11 +405,94 @@ public partial class MainWindow : Window
         return (IntPtr)MaNoActivate;
     }
 
-    private static SolidColorBrush CreateFrozenBrush(byte alpha, byte r, byte g, byte b)
+    private IntPtr OnMainWindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        var brush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(alpha, r, g, b));
-        brush.Freeze();
-        return brush;
+        if (msg == WmGetMinMaxInfo)
+        {
+            ApplyMonitorMinMaxInfo(hwnd, lParam);
+            handled = true;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void ApplyMonitorMinMaxInfo(IntPtr hwnd, IntPtr lParam)
+    {
+        var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        if (monitor == IntPtr.Zero)
+            return;
+
+        var monitorInfo = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(monitor, ref monitorInfo))
+            return;
+
+        var bounds = _isFullscreen ? monitorInfo.rcMonitor : monitorInfo.rcWork;
+        var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        mmi.ptMaxPosition.x = bounds.left - monitorInfo.rcMonitor.left;
+        mmi.ptMaxPosition.y = bounds.top - monitorInfo.rcMonitor.top;
+        mmi.ptMaxSize.x = bounds.right - bounds.left;
+        mmi.ptMaxSize.y = bounds.bottom - bounds.top;
+        Marshal.StructureToPtr(mmi, lParam, fDeleteOld: true);
+    }
+
+    private void CenterWindowIfNeeded()
+    {
+        if (_hasWindowedBounds)
+            return;
+
+        var workArea = SystemParameters.WorkArea;
+        Left = workArea.Left + Math.Max(0, (workArea.Width - Width) / 2);
+        Top = workArea.Top + Math.Max(0, (workArea.Height - Height) / 2);
+        _hasWindowedBounds = true;
+    }
+
+    private void OnWindowBoundsChanged(object? sender, EventArgs e)
+    {
+        if (!_isFullscreen && WindowState == WindowState.Normal && IsVisible)
+            _hasWindowedBounds = true;
+    }
+
+    private void OnHeaderPanelMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (IsInteractiveChromeElement(e.OriginalSource as DependencyObject))
+            return;
+
+        if (e.ClickCount == 2)
+        {
+            OnMaximizeRestoreWindowClick(sender, e);
+            e.Handled = true;
+            return;
+        }
+
+        if (_isFullscreen)
+            return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        ReleaseCapture();
+        SendMessage(hwnd, WmNcLButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
+        e.Handled = true;
+    }
+
+    private static bool IsInteractiveChromeElement(DependencyObject? source)
+    {
+        var current = source;
+        while (current is not null)
+        {
+            if (current is System.Windows.Controls.Primitives.ButtonBase or Hyperlink or Slider or Thumb)
+                return true;
+
+            current = current switch
+            {
+                Visual or Visual3D => VisualTreeHelper.GetParent(current),
+                ContentElement ce => ContentOperations.GetParent(ce) ?? LogicalTreeHelper.GetParent(ce),
+                _ => LogicalTreeHelper.GetParent(current)
+            };
+        }
+
+        return false;
     }
 
     private void OnMinimizeWindowClick(object sender, RoutedEventArgs e)
@@ -495,94 +605,39 @@ public partial class MainWindow : Window
             OnPlaybackSliderCommit(sender, e);
     }
 
-    private void ApplyPlayerChromeLayout()
+    private void ApplyWindowChromeState()
     {
-        if (!_isFullscreen)
+        var hasOuterFrame = !_isFullscreen && WindowState == WindowState.Normal;
+        WindowOuterBorder.BorderThickness = hasOuterFrame ? new Thickness(1) : new Thickness(0);
+        WindowOuterBorder.Padding = hasOuterFrame ? new Thickness(3) : new Thickness(0);
+
+        if (_windowedChrome is not null)
+            _windowedChrome.ResizeBorderThickness = hasOuterFrame ? new Thickness(6) : new Thickness(0);
+
+        if (_isFullscreen || WindowState == WindowState.Maximized)
         {
-            MoveChromeToWindowLayout();
-
-            HeaderPanel.Visibility = Visibility.Visible;
-            WindowControlButtonsPanel.Visibility = Visibility.Collapsed;
-            ControlsPanel.Visibility = Visibility.Visible;
-
-            Grid.SetRow(VideoPanel, 1);
-            Grid.SetRowSpan(VideoPanel, 1);
-            VideoRow.Height = _savedVideoRowHeight;
-            VideoPanel.Margin = new Thickness(0, 0, 0, 8);
-            VideoPanel.CornerRadius = new CornerRadius(6);
-            return;
+            MaximizeRestoreWindowButton.Content = "\uE923";
+            MaximizeRestoreWindowButton.ToolTip = UiText.RestoreWindow;
+        }
+        else
+        {
+            MaximizeRestoreWindowButton.Content = "\uE922";
+            MaximizeRestoreWindowButton.ToolTip = UiText.MaximizeWindow;
         }
 
-        MoveChromeToVideoOverlay();
+        FullscreenToggleButton.Content = _isFullscreen ? "\uE73F" : "\uE740";
+        ApplyChromeVisibility();
+    }
 
+    private void ApplyChromeVisibility()
+    {
         HeaderPanel.Visibility = _isTopPanelHovered ? Visibility.Visible : Visibility.Collapsed;
         ControlsPanel.Visibility = _isBottomPanelHovered ? Visibility.Visible : Visibility.Collapsed;
-
-        // The video always owns the whole window. Showing or hiding the chrome only toggles its
-        // visibility, so the video surface is never resized by the hover bars.
-        Grid.SetRow(VideoPanel, 0);
-        Grid.SetRowSpan(VideoPanel, RootGrid.RowDefinitions.Count);
-        VideoRow.Height = new GridLength(1, GridUnitType.Star);
-        VideoPanel.Margin = new Thickness(0);
-        VideoPanel.CornerRadius = new CornerRadius(0);
     }
 
-    private void MoveChromeToWindowLayout()
+    private void OnChromeHoverTimerTick(object? sender, EventArgs e)
     {
-        if (ReferenceEquals(HeaderPanel.Parent, RootGrid))
-            return;
-
-        VideoOverlayLayer.Children.Remove(HeaderPanel);
-        RootGrid.Children.Add(HeaderPanel);
-        VideoOverlayLayer.Children.Remove(ControlsPanel);
-        RootGrid.Children.Add(ControlsPanel);
-
-        Grid.SetRow(HeaderPanel, 0);
-        Grid.SetRow(ControlsPanel, 2);
-
-        HeaderPanel.Margin = new Thickness(0, 0, 0, 8);
-        HeaderPanel.VerticalAlignment = VerticalAlignment.Stretch;
-        HeaderPanel.CornerRadius = new CornerRadius(8);
-        HeaderPanel.BorderThickness = new Thickness(1);
-        HeaderPanel.Background = _windowedHeaderBackground;
-
-        ControlsPanel.Margin = new Thickness(0);
-        ControlsPanel.VerticalAlignment = VerticalAlignment.Stretch;
-        ControlsPanel.CornerRadius = new CornerRadius(8);
-        ControlsPanel.BorderThickness = new Thickness(1);
-        ControlsPanel.Background = _windowedControlsBackground;
-    }
-
-    private void MoveChromeToVideoOverlay()
-    {
-        if (ReferenceEquals(HeaderPanel.Parent, VideoOverlayLayer))
-            return;
-
-        RootGrid.Children.Remove(HeaderPanel);
-        VideoOverlayLayer.Children.Add(HeaderPanel);
-        RootGrid.Children.Remove(ControlsPanel);
-        VideoOverlayLayer.Children.Add(ControlsPanel);
-
-        HeaderPanel.Margin = new Thickness(FloatingChromeMargin);
-        HeaderPanel.VerticalAlignment = VerticalAlignment.Top;
-        HeaderPanel.CornerRadius = new CornerRadius(8);
-        HeaderPanel.BorderThickness = new Thickness(1);
-        HeaderPanel.Background = FloatingChromeBackground;
-
-        ControlsPanel.Margin = new Thickness(FloatingChromeMargin, 0, FloatingChromeMargin, FloatingChromeMargin);
-        ControlsPanel.VerticalAlignment = VerticalAlignment.Bottom;
-        ControlsPanel.CornerRadius = new CornerRadius(8);
-        ControlsPanel.BorderThickness = new Thickness(1);
-        ControlsPanel.Background = FloatingChromeBackground;
-
-        WindowControlButtonsPanel.Visibility = Visibility.Visible;
-        MaximizeRestoreWindowButton.Content = "\uE923";
-        MaximizeRestoreWindowButton.ToolTip = UiText.RestoreWindow;
-    }
-
-    private void OnFullscreenHoverTimerTick(object? sender, EventArgs e)
-    {
-        if (!_isFullscreen || !IsVisible || WindowState == WindowState.Minimized)
+        if (!IsVisible || WindowState == WindowState.Minimized)
             return;
 
         if (PresentationSource.FromVisual(this) is null || ActualWidth <= 0 || ActualHeight <= 0)
@@ -602,8 +657,10 @@ public partial class MainWindow : Window
             FloatingChromeMargin +
             (ControlsPanel.ActualHeight > 0 ? ControlsPanel.ActualHeight : FallbackBottomPanelHeight) + HoverExitBuffer);
 
-        var nextTopHovered = isInsideWindow &&
-            (_isTopPanelHovered ? localPos.Y <= topHideLimit : localPos.Y <= TopHoverTriggerHeight);
+        var isHeaderCaptured = Mouse.Captured is DependencyObject headerCaptured &&
+                               IsDescendantOf(headerCaptured, HeaderPanel);
+        var nextTopHovered = isHeaderCaptured || (isInsideWindow &&
+            (_isTopPanelHovered ? localPos.Y <= topHideLimit : localPos.Y <= TopHoverTriggerHeight));
 
         var isSliderCaptured = Mouse.Captured is DependencyObject captured &&
                                IsDescendantOf(captured, ControlsPanel);
@@ -616,7 +673,7 @@ public partial class MainWindow : Window
         {
             _isTopPanelHovered = nextTopHovered;
             _isBottomPanelHovered = nextBottomHovered;
-            ApplyPlayerChromeLayout();
+            ApplyChromeVisibility();
         }
     }
 
@@ -626,8 +683,12 @@ public partial class MainWindow : Window
         {
             _isTopPanelHovered = false;
             _isBottomPanelHovered = false;
-            ApplyPlayerChromeLayout();
         }
+
+        if (!_isFullscreen && WindowState == WindowState.Normal && IsVisible)
+            _hasWindowedBounds = true;
+
+        ApplyWindowChromeState();
     }
 
     private static bool IsDescendantOf(DependencyObject element, DependencyObject ancestor)
@@ -687,8 +748,9 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        _fullscreenHoverTimer.Stop();
+        _chromeHoverTimer.Stop();
         _shortcutOsdTimer.Stop();
+        _mainSource?.RemoveHook(OnMainWindowMessage);
         _overlaySource?.RemoveHook(OnOverlayWindowMessage);
         if (_isIdleAnimationRunning)
             _idleAnimation?.Stop(EmptyScreenBackdrop);
@@ -705,4 +767,53 @@ public partial class MainWindow : Window
         _settingsWindow = null;
         settings?.Close();
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int x;
+        public int y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public NativePoint ptReserved;
+        public NativePoint ptMaxSize;
+        public NativePoint ptMaxPosition;
+        public NativePoint ptMinTrackSize;
+        public NativePoint ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int left;
+        public int top;
+        public int right;
+        public int bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public int cbSize;
+        public NativeRect rcMonitor;
+        public NativeRect rcWork;
+        public int dwFlags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 }

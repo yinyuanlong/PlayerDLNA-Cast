@@ -16,7 +16,6 @@ public class HttpServer : IDisposable
     // SOAP bodies carry a few KB of metadata; anything far larger is a bug or an abuse attempt.
     private const int MaxBodyBytes = 1024 * 1024;
     private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(250);
-    private const int AcceptFailureLimit = 20;
 
     private readonly SoapHandler _soapHandler;
     private readonly EventManager _eventManager;
@@ -26,11 +25,6 @@ public class HttpServer : IDisposable
     private readonly Action<string> _log;
     private readonly TcpListener _listener;
     private readonly bool _enableTrace;
-    private int _faultSignaled;
-
-    // Raised once when the listener stops accepting connections (the network adapter vanished,
-    // for example) so the owner can rebuild the service.
-    public event Action<string>? FaultDetected;
 
     public int Port { get; }
     public string IpAddress { get; }
@@ -82,12 +76,9 @@ public class HttpServer : IDisposable
                 if (_cts.IsCancellationRequested)
                     break;
 
-                // Back off instead of spinning on a broken listener; after a run of failures let the
-                // owner rebuild the service.
+                // Back off instead of spinning on a broken listener.
                 consecutiveFailures++;
                 _log($"HTTP listen error ({consecutiveFailures}): {ex.Message}");
-                if (consecutiveFailures == AcceptFailureLimit)
-                    SignalFault($"listener failed {AcceptFailureLimit} times in a row: {ex.Message}");
 
                 try
                 {
@@ -99,12 +90,6 @@ public class HttpServer : IDisposable
                 }
             }
         }
-    }
-
-    private void SignalFault(string reason)
-    {
-        if (Interlocked.Exchange(ref _faultSignaled, 1) == 0)
-            FaultDetected?.Invoke(reason);
     }
 
     private async Task HandleClientAsync(TcpClient client)

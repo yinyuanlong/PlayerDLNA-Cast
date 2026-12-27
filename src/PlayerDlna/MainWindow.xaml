@@ -8,9 +8,18 @@
         Width="1180"
         MinHeight="420"
         MinWidth="760"
+        WindowStyle="None"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Background="#101010"
         Icon="pack://application:,,,/Assets/AppIcon.ico">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      CornerRadius="0"
+                      GlassFrameThickness="0"
+                      ResizeBorderThickness="6"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <Style x:Key="DarkHyperlinkStyle" TargetType="Hyperlink">
             <Setter Property="Foreground" Value="#7AB8FF"/>
@@ -194,187 +203,22 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid x:Name="RootGrid" Margin="16">
-        <Grid.RowDefinitions>
-            <RowDefinition x:Name="HeaderRow" Height="Auto"/>
-            <RowDefinition x:Name="VideoRow" Height="*"/>
-            <RowDefinition x:Name="ControlsRow" Height="Auto"/>
-        </Grid.RowDefinitions>
+    <Border x:Name="WindowOuterBorder"
+            Background="#101010"
+            BorderBrush="#28303D"
+            BorderThickness="1"
+            Padding="3">
+        <Grid x:Name="RootGrid">
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="HeaderRow" Height="Auto"/>
+                <RowDefinition x:Name="VideoRow" Height="*"/>
+                <RowDefinition x:Name="ControlsRow" Height="Auto"/>
+            </Grid.RowDefinitions>
 
-        <Border x:Name="HeaderPanel"
-                Grid.Row="0"
-                Background="#181C24"
-                BorderBrush="#28303D"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="14,12"
-                Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel>
-                    <TextBlock Text="{x:Static local:UiText.Device}" FontWeight="SemiBold" FontSize="14" Foreground="#F2F4F8" Margin="0,0,0,8"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Column="0" Margin="0,2" Foreground="#9BA6B5">
-                            <Run Text="{x:Static local:UiText.NameLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
-                            <Run Text="{Binding DeviceName, Mode=OneWay}" Foreground="#EEF2F7"/>
-                        </TextBlock>
-                        <TextBlock Grid.Column="1" Margin="0,2" Foreground="#9BA6B5">
-                            <Run Text="{x:Static local:UiText.StatusLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
-                            <Run Text="{Binding DeviceStatus, Mode=OneWay}" Foreground="#66BB6A"/>
-                        </TextBlock>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,6,12,0"
-                                   Visibility="{Binding IsAirPlayAvailable, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <Run Text="AirPlay: " FontWeight="SemiBold" Foreground="#9BA6B5"/>
-                            <Run Text="{Binding AirPlayStatus, Mode=OneWay}" Foreground="#7AB8FF"/>
-                            <Run Text=" (" Foreground="#7C8696"/>
-                            <Run Text="{Binding AirPlayName, Mode=OneWay}" Foreground="#7C8696"/>
-                            <Run Text=")" Foreground="#7C8696"/>
-                        </TextBlock>
-                    </Grid>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <TextBlock VerticalAlignment="Center" Margin="0,0,16,0" Foreground="#9BA6B5">
-                            <Run Text="{x:Static local:UiText.AuthorLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
-                            <Run Text="PlayerDlna" Foreground="#EEF2F7"/>
-                            <Run Text="  "/>
-                            <Hyperlink Style="{StaticResource DarkHyperlinkStyle}"
-                                       NavigateUri="https://github.com/ohkey555/PlayerDlna"
-                                       RequestNavigate="OnLinkRequestNavigate">GitHub</Hyperlink>
-                            <Run Text="  "/>
-                            <Hyperlink Style="{StaticResource DarkHyperlinkStyle}"
-                                       NavigateUri="https://space.bilibili.com/600543110"
-                                       RequestNavigate="OnLinkRequestNavigate">BiliBili</Hyperlink>
-                        </TextBlock>
-                        <CheckBox Style="{StaticResource DarkCheckBoxStyle}"
-                                  Content="{x:Static local:UiText.ShowDebugInfo}"
-                                  VerticalAlignment="Center"
-                                  IsChecked="{Binding IsDebugVisible, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                        <Button Style="{StaticResource DarkActionButtonStyle}"
-                                Content="{x:Static local:UiText.Settings}"
-                                Width="76"
-                                Height="30"
-                                Click="OnSettingsClick"/>
-                        <Button Style="{StaticResource DarkActionButtonStyle}"
-                                Content="{x:Static local:UiText.Diagnostics}"
-                                Width="76"
-                                Height="30"
-                                Margin="12,0,0,0"
-                                Click="OnDiagnosticsClick"/>
-                        <Button Style="{StaticResource DarkActionButtonStyle}"
-                                Content="{x:Static local:UiText.SaveAudio}"
-                                Width="104"
-                                Height="30"
-                                Margin="12,0,0,0"
-                                Command="{Binding OpenSaveAudioCommand}"
-                                ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel x:Name="WindowControlButtonsPanel"
-                            Grid.Column="2"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Top"
-                            Margin="16,-4,-4,0"
-                            Visibility="Collapsed">
-                    <StackPanel.Resources>
-                        <Style x:Key="WindowCaptionButtonStyle" TargetType="Button">
-                            <Setter Property="Width" Value="34"/>
-                            <Setter Property="Height" Value="28"/>
-                            <Setter Property="Margin" Value="2,0,0,0"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="Foreground" Value="#D6DCE5"/>
-                            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-                            <Setter Property="FontSize" Value="11"/>
-                            <Setter Property="Focusable" Value="False"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border x:Name="ButtonChrome"
-                                                Background="{TemplateBinding Background}"
-                                                CornerRadius="6">
-                                            <ContentPresenter HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#2A3240"/>
-                                                <Setter Property="Foreground" Value="#FFFFFF"/>
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#364052"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                        <Style x:Key="WindowCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource WindowCaptionButtonStyle}">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border x:Name="ButtonChrome"
-                                                Background="{TemplateBinding Background}"
-                                                CornerRadius="6">
-                                            <ContentPresenter HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#E81123"/>
-                                                <Setter Property="Foreground" Value="White"/>
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#C50F1F"/>
-                                                <Setter Property="Foreground" Value="White"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </StackPanel.Resources>
-                    <Button x:Name="MinimizeWindowButton"
-                            Style="{StaticResource WindowCaptionButtonStyle}"
-                            Content="&#xE921;"
-                            ToolTip="{x:Static local:UiText.MinimizeWindow}"
-                            Click="OnMinimizeWindowClick"/>
-                    <Button x:Name="MaximizeRestoreWindowButton"
-                            Style="{StaticResource WindowCaptionButtonStyle}"
-                            Content="&#xE923;"
-                            ToolTip="{x:Static local:UiText.RestoreWindow}"
-                            Click="OnMaximizeRestoreWindowClick"/>
-                    <Button x:Name="CloseWindowButton"
-                            Style="{StaticResource WindowCloseButtonStyle}"
-                            Content="&#xE8BB;"
-                            ToolTip="{x:Static local:UiText.CloseWindow}"
-                            Click="OnCloseWindowClick"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Border x:Name="VideoPanel"
-                Grid.Row="1"
-                Background="#111111"
-                CornerRadius="4"
-                Margin="0,0,0,8">
+            <Border x:Name="VideoPanel"
+                    Grid.Row="0"
+                    Grid.RowSpan="3"
+                    Background="#111111">
             <Grid Background="Transparent">
                 <vlc:VideoView x:Name="VideoSurface" Background="#111111"
                                MediaPlayer="{Binding MediaPlayer}">
@@ -503,13 +347,22 @@
                                                TextWrapping="Wrap"/>
 
                                     <TextBlock Margin="0,8,0,0"
-                                               Text="{x:Static local:UiText.WelcomeFullscreenTip}"
                                                FontSize="12"
                                                Foreground="#6C7582"
                                                HorizontalAlignment="Center"
                                                TextAlignment="Center"
-                                               TextWrapping="Wrap"
-                                               Visibility="{Binding IsFullscreen, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                               TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{x:Static local:UiText.WelcomeHoverTip}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsFullscreen}" Value="True">
+                                                        <Setter Property="Text" Value="{x:Static local:UiText.WelcomeFullscreenTip}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -555,143 +408,316 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- While fullscreen, MainWindow moves HeaderPanel and ControlsPanel into this
-                             overlay so they float over the video without taking layout height. -->
+                        <!-- Both windowed and fullscreen modes host HeaderPanel and ControlsPanel inside
+                             VideoOverlayLayer so they always float over the video without taking height. -->
+                        <Border x:Name="HeaderPanel"
+                                VerticalAlignment="Top"
+                                Background="#F2181C24"
+                                BorderBrush="#28303D"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,12"
+                                Margin="16"
+                                Visibility="Collapsed"
+                                PreviewMouseLeftButtonDown="OnHeaderPanelMouseLeftButtonDown">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel>
+                                    <TextBlock Text="{x:Static local:UiText.Device}" FontWeight="SemiBold" FontSize="14" Foreground="#F2F4F8" Margin="0,0,0,8"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Column="0" Margin="0,2" Foreground="#9BA6B5">
+                                            <Run Text="{x:Static local:UiText.NameLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
+                                            <Run Text="{Binding DeviceName, Mode=OneWay}" Foreground="#EEF2F7"/>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="1" Margin="0,2" Foreground="#9BA6B5">
+                                            <Run Text="{x:Static local:UiText.StatusLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
+                                            <Run Text="{Binding DeviceStatus, Mode=OneWay}" Foreground="#66BB6A"/>
+                                        </TextBlock>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,6,12,0"
+                                                   Visibility="{Binding IsAirPlayAvailable, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <Run Text="AirPlay: " FontWeight="SemiBold" Foreground="#9BA6B5"/>
+                                            <Run Text="{Binding AirPlayStatus, Mode=OneWay}" Foreground="#7AB8FF"/>
+                                            <Run Text=" (" Foreground="#7C8696"/>
+                                            <Run Text="{Binding AirPlayName, Mode=OneWay}" Foreground="#7C8696"/>
+                                            <Run Text=")" Foreground="#7C8696"/>
+                                        </TextBlock>
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <TextBlock VerticalAlignment="Center" Margin="0,0,16,0" Foreground="#9BA6B5">
+                                            <Run Text="{x:Static local:UiText.AuthorLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
+                                            <Run Text="PlayerDlna" Foreground="#EEF2F7"/>
+                                            <Run Text="  "/>
+                                            <Hyperlink Style="{StaticResource DarkHyperlinkStyle}"
+                                                       NavigateUri="https://github.com/ohkey555/PlayerDlna"
+                                                       RequestNavigate="OnLinkRequestNavigate">GitHub</Hyperlink>
+                                            <Run Text="  "/>
+                                            <Hyperlink Style="{StaticResource DarkHyperlinkStyle}"
+                                                       NavigateUri="https://space.bilibili.com/600543110"
+                                                       RequestNavigate="OnLinkRequestNavigate">BiliBili</Hyperlink>
+                                        </TextBlock>
+                                        <CheckBox Style="{StaticResource DarkCheckBoxStyle}"
+                                                  Content="{x:Static local:UiText.ShowDebugInfo}"
+                                                  VerticalAlignment="Center"
+                                                  IsChecked="{Binding IsDebugVisible, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                        <Button Style="{StaticResource DarkActionButtonStyle}"
+                                                Content="{x:Static local:UiText.Settings}"
+                                                Width="76"
+                                                Height="30"
+                                                Click="OnSettingsClick"/>
+                                        <Button Style="{StaticResource DarkActionButtonStyle}"
+                                                Content="{x:Static local:UiText.Diagnostics}"
+                                                Width="76"
+                                                Height="30"
+                                                Margin="12,0,0,0"
+                                                Click="OnDiagnosticsClick"/>
+                                        <Button Style="{StaticResource DarkActionButtonStyle}"
+                                                Content="{x:Static local:UiText.SaveAudio}"
+                                                Width="104"
+                                                Height="30"
+                                                Margin="12,0,0,0"
+                                                Command="{Binding OpenSaveAudioCommand}"
+                                                ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel x:Name="WindowControlButtonsPanel"
+                                            Grid.Column="2"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Top"
+                                            Margin="16,-4,-4,0">
+                                    <StackPanel.Resources>
+                                        <Style x:Key="WindowCaptionButtonStyle" TargetType="Button">
+                                            <Setter Property="Width" Value="34"/>
+                                            <Setter Property="Height" Value="28"/>
+                                            <Setter Property="Margin" Value="2,0,0,0"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="Foreground" Value="#D6DCE5"/>
+                                            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                                            <Setter Property="FontSize" Value="11"/>
+                                            <Setter Property="Focusable" Value="False"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="ButtonChrome"
+                                                                Background="{TemplateBinding Background}"
+                                                                CornerRadius="6">
+                                                            <ContentPresenter HorizontalAlignment="Center"
+                                                                              VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#2A3240"/>
+                                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsPressed" Value="True">
+                                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#364052"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                        <Style x:Key="WindowCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource WindowCaptionButtonStyle}">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="ButtonChrome"
+                                                                Background="{TemplateBinding Background}"
+                                                                CornerRadius="6">
+                                                            <ContentPresenter HorizontalAlignment="Center"
+                                                                              VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#E81123"/>
+                                                                <Setter Property="Foreground" Value="White"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsPressed" Value="True">
+                                                                <Setter TargetName="ButtonChrome" Property="Background" Value="#C50F1F"/>
+                                                                <Setter Property="Foreground" Value="White"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <Button x:Name="MinimizeWindowButton"
+                                            Style="{StaticResource WindowCaptionButtonStyle}"
+                                            Content="&#xE921;"
+                                            ToolTip="{x:Static local:UiText.MinimizeWindow}"
+                                            Click="OnMinimizeWindowClick"/>
+                                    <Button x:Name="MaximizeRestoreWindowButton"
+                                            Style="{StaticResource WindowCaptionButtonStyle}"
+                                            Content="&#xE922;"
+                                            ToolTip="{x:Static local:UiText.MaximizeWindow}"
+                                            Click="OnMaximizeRestoreWindowClick"/>
+                                    <Button x:Name="CloseWindowButton"
+                                            Style="{StaticResource WindowCloseButtonStyle}"
+                                            Content="&#xE8BB;"
+                                            ToolTip="{x:Static local:UiText.CloseWindow}"
+                                            Click="OnCloseWindowClick"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="ControlsPanel"
+                                VerticalAlignment="Bottom"
+                                Background="#F2181C24"
+                                BorderBrush="#28303D"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12,10"
+                                Margin="16,0,16,16"
+                                Visibility="Collapsed">
+                            <Border.Resources>
+                                <Style x:Key="IconButtonStyle" TargetType="Button">
+                                    <Setter Property="Width" Value="34"/>
+                                    <Setter Property="Height" Value="34"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Background" Value="#232A36"/>
+                                    <Setter Property="BorderBrush" Value="#303A4A"/>
+                                    <Setter Property="BorderThickness" Value="1"/>
+                                    <Setter Property="Foreground" Value="#E6ECF5"/>
+                                    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                                    <Setter Property="FontSize" Value="14"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Focusable" Value="False"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="ButtonChrome"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="8">
+                                                    <ContentPresenter HorizontalAlignment="Center"
+                                                                      VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ButtonChrome" Property="Background" Value="#2E3848"/>
+                                                        <Setter TargetName="ButtonChrome" Property="BorderBrush" Value="#4A5A72"/>
+                                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="ButtonChrome" Property="Background" Value="#1B212B"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Border.Resources>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Button Grid.Column="0"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Content="&#xE768;"
+                                        ToolTip="{x:Static local:UiText.PlayShortcutHint}"
+                                        Command="{Binding PlayCommand}"/>
+                                <Button Grid.Column="2"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Content="&#xE769;"
+                                        ToolTip="{x:Static local:UiText.PauseShortcutHint}"
+                                        Command="{Binding PauseCommand}"/>
+                                <Button Grid.Column="4"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Content="&#xE71A;"
+                                        ToolTip="{x:Static local:UiText.Stop}"
+                                        Command="{Binding StopCommand}"/>
+
+                                <Slider Grid.Column="6"
+                                        x:Name="PlaybackSlider"
+                                        Style="{StaticResource DarkSliderStyle}"
+                                        Minimum="0"
+                                        Maximum="{Binding PlaybackDurationMs, Mode=OneWay}"
+                                        IsEnabled="{Binding CanSeek, Mode=OneWay}"
+                                        IsMoveToPointEnabled="True"
+                                        ToolTip="{x:Static local:UiText.PlaybackSliderHint}"
+                                        PreviewMouseLeftButtonDown="OnPlaybackSliderDragStarted"
+                                        PreviewMouseLeftButtonUp="OnPlaybackSliderCommit"
+                                        LostMouseCapture="OnPlaybackSliderCommit"
+                                        PreviewKeyDown="OnPlaybackSliderKeyDown"
+                                        PreviewKeyUp="OnPlaybackSliderKeyUp"
+                                        Value="{Binding PlaybackPositionMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                <TextBlock Grid.Column="8"
+                                           MinWidth="126"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding PlaybackTimeText, Mode=OneWay}"
+                                           Foreground="#D6DCE5"
+                                           FontWeight="SemiBold"/>
+
+                                <TextBlock Grid.Column="10" VerticalAlignment="Center" Text="{x:Static local:UiText.Volume}" Foreground="#9BA6B5" FontWeight="SemiBold"/>
+                                <Slider Grid.Column="11"
+                                        x:Name="VolumeSlider"
+                                        Style="{StaticResource DarkSliderStyle}"
+                                        Margin="8,0,0,0"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        IsMoveToPointEnabled="True"
+                                        ToolTip="{x:Static local:UiText.VolumeSliderHint}"
+                                        PreviewMouseLeftButtonUp="OnVolumeSliderCommit"
+                                        LostMouseCapture="OnVolumeSliderCommit"
+                                        PreviewKeyUp="OnVolumeSliderKeyUp"
+                                        Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                <TextBlock Grid.Column="13"
+                                           MinWidth="38"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding VolumeText, Mode=OneWay}"
+                                           Foreground="#D6DCE5"
+                                           FontWeight="SemiBold"/>
+                                <Button x:Name="FullscreenToggleButton"
+                                        Grid.Column="15"
+                                        Style="{StaticResource IconButtonStyle}"
+                                        Content="&#xE740;"
+                                        ToolTip="{x:Static local:UiText.PlayerFullscreenShortcutHint}"
+                                        Command="{Binding ToggleFullscreenCommand}"/>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </vlc:VideoView>
             </Grid>
         </Border>
-
-        <Border x:Name="ControlsPanel"
-                Grid.Row="2"
-                Background="#181C24"
-                BorderBrush="#28303D"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="12,10">
-            <Border.Resources>
-                <Style x:Key="IconButtonStyle" TargetType="Button">
-                    <Setter Property="Width" Value="34"/>
-                    <Setter Property="Height" Value="34"/>
-                    <Setter Property="Padding" Value="0"/>
-                    <Setter Property="Background" Value="#232A36"/>
-                    <Setter Property="BorderBrush" Value="#303A4A"/>
-                    <Setter Property="BorderThickness" Value="1"/>
-                    <Setter Property="Foreground" Value="#E6ECF5"/>
-                    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-                    <Setter Property="FontSize" Value="14"/>
-                    <Setter Property="VerticalAlignment" Value="Center"/>
-                    <Setter Property="Cursor" Value="Hand"/>
-                    <Setter Property="Focusable" Value="False"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="Button">
-                                <Border x:Name="ButtonChrome"
-                                        Background="{TemplateBinding Background}"
-                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="8">
-                                    <ContentPresenter HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="ButtonChrome" Property="Background" Value="#2E3848"/>
-                                        <Setter TargetName="ButtonChrome" Property="BorderBrush" Value="#4A5A72"/>
-                                        <Setter Property="Foreground" Value="#FFFFFF"/>
-                                    </Trigger>
-                                    <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="ButtonChrome" Property="Background" Value="#1B212B"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Border.Resources>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="120"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <Button Grid.Column="0"
-                        Style="{StaticResource IconButtonStyle}"
-                        Content="&#xE768;"
-                        ToolTip="{x:Static local:UiText.PlayShortcutHint}"
-                        Command="{Binding PlayCommand}"/>
-                <Button Grid.Column="2"
-                        Style="{StaticResource IconButtonStyle}"
-                        Content="&#xE769;"
-                        ToolTip="{x:Static local:UiText.PauseShortcutHint}"
-                        Command="{Binding PauseCommand}"/>
-                <Button Grid.Column="4"
-                        Style="{StaticResource IconButtonStyle}"
-                        Content="&#xE71A;"
-                        ToolTip="{x:Static local:UiText.Stop}"
-                        Command="{Binding StopCommand}"/>
-
-                <Slider Grid.Column="6"
-                        x:Name="PlaybackSlider"
-                        Style="{StaticResource DarkSliderStyle}"
-                        Minimum="0"
-                        Maximum="{Binding PlaybackDurationMs, Mode=OneWay}"
-                        IsEnabled="{Binding CanSeek, Mode=OneWay}"
-                        IsMoveToPointEnabled="True"
-                        ToolTip="{x:Static local:UiText.PlaybackSliderHint}"
-                        PreviewMouseLeftButtonDown="OnPlaybackSliderDragStarted"
-                        PreviewMouseLeftButtonUp="OnPlaybackSliderCommit"
-                        LostMouseCapture="OnPlaybackSliderCommit"
-                        PreviewKeyDown="OnPlaybackSliderKeyDown"
-                        PreviewKeyUp="OnPlaybackSliderKeyUp"
-                        Value="{Binding PlaybackPositionMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-
-                <TextBlock Grid.Column="8"
-                           MinWidth="126"
-                           VerticalAlignment="Center"
-                           Text="{Binding PlaybackTimeText, Mode=OneWay}"
-                           Foreground="#D6DCE5"
-                           FontWeight="SemiBold"/>
-
-                <TextBlock Grid.Column="10" VerticalAlignment="Center" Text="{x:Static local:UiText.Volume}" Foreground="#9BA6B5" FontWeight="SemiBold"/>
-                <Slider Grid.Column="11"
-                        x:Name="VolumeSlider"
-                        Style="{StaticResource DarkSliderStyle}"
-                        Margin="8,0,0,0"
-                        Minimum="0"
-                        Maximum="100"
-                        IsMoveToPointEnabled="True"
-                        ToolTip="{x:Static local:UiText.VolumeSliderHint}"
-                        PreviewMouseLeftButtonUp="OnVolumeSliderCommit"
-                        LostMouseCapture="OnVolumeSliderCommit"
-                        PreviewKeyUp="OnVolumeSliderKeyUp"
-                        Value="{Binding Volume, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                <TextBlock Grid.Column="13"
-                           MinWidth="38"
-                           VerticalAlignment="Center"
-                           Text="{Binding VolumeText, Mode=OneWay}"
-                           Foreground="#D6DCE5"
-                           FontWeight="SemiBold"/>
-                <Button Grid.Column="15"
-                        Style="{StaticResource IconButtonStyle}"
-                        Content="&#xE740;"
-                        ToolTip="{x:Static local:UiText.PlayerFullscreenShortcutHint}"
-                        Command="{Binding ToggleFullscreenCommand}"/>
-            </Grid>
-        </Border>
     </Grid>
+    </Border>
 </Window>

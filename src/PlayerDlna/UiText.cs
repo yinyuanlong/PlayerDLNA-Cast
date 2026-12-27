@@ -90,8 +90,11 @@ internal static class UiText
     public static string WelcomeDlnaOnlyHint => UseSimplifiedChinese
         ? "支持 DLNA 无线投屏"
         : "Supports DLNA casting";
+    public static string WelcomeHoverTip => UseSimplifiedChinese
+        ? "鼠标移至顶部或底部可呼出控制栏  ·  按 F11 切换全屏"
+        : "Move cursor to top or bottom edge for controls  ·  Press F11 to toggle fullscreen";
     public static string WelcomeFullscreenTip => UseSimplifiedChinese
-        ? "鼠标移至屏幕顶部或底部可呼出控制栏  ·  按 Esc 或 F11 退出全屏"
+        ? "鼠标移至顶部或底部可呼出控制栏  ·  按 Esc 或 F11 退出全屏"
         : "Move cursor to top or bottom edge for controls  ·  Press Esc or F11 to exit fullscreen";
     public static string WelcomeShortcutTip => UseSimplifiedChinese
         ? "快捷键: 空格 播放/暂停  ·  ←/→ 快退/快进 10 秒(可长按)  ·  ↑/↓ 音量 ±5%"
@@ -145,8 +148,6 @@ internal static class UiText
     public static string DiagnosticsEndpoint => UseSimplifiedChinese ? "监听地址" : "Listening at";
     public static string DiagnosticsTransport => UseSimplifiedChinese ? "传输状态" : "Transport state";
     public static string DiagnosticsMedia => UseSimplifiedChinese ? "当前媒体" : "Current media";
-    public static string DiagnosticsAdapter => UseSimplifiedChinese ? "网络适配器（切换后服务自动重建）" : "Network adapter (the service rebuilds after switching)";
-    public static string AdapterAuto => UseSimplifiedChinese ? "自动选择" : "Automatic";
     public static string DiagnosticsFirewall => UseSimplifiedChinese ? "防火墙" : "Firewall";
     public static string FirewallOk => UseSimplifiedChinese
         ? "已放行本程序的入站连接。"

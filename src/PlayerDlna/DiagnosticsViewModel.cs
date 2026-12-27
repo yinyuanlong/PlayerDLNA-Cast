@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -10,10 +9,8 @@ using PlayerDlna.Playback;
 
 namespace PlayerDlna;
 
-public sealed record AdapterOption(string Display, string? Ip);
-
-// Backing data for the diagnostics window: what the service is doing, which adapter it binds to,
-// whether the firewall lets phones in, and a one-click diagnostics bundle for bug reports.
+// Backing data for the diagnostics window: what the service is doing, whether the firewall lets
+// phones in, and a one-click diagnostics bundle for bug reports.
 public partial class DiagnosticsViewModel : ObservableObject
 {
     private const string LogFolderFallback = "PlayerDlna\\logs";
@@ -23,7 +20,6 @@ public partial class DiagnosticsViewModel : ObservableObject
     private readonly AppSettingsStore _settingsStore;
     private readonly FileLog? _fileLog;
     private readonly Action<string> _log;
-    private bool _suppressAdapterChanged;
 
     [ObservableProperty] private string _serviceState = "";
     [ObservableProperty] private string _deviceName = "";
@@ -33,10 +29,7 @@ public partial class DiagnosticsViewModel : ObservableObject
     [ObservableProperty] private string _playerState = "";
     [ObservableProperty] private string _firewallStatus = "";
     [ObservableProperty] private bool _firewallOk;
-    [ObservableProperty] private AdapterOption? _selectedAdapter;
     [ObservableProperty] private string _exportStatus = "";
-
-    public ObservableCollection<AdapterOption> Adapters { get; } = [];
 
     public DiagnosticsViewModel(
         DmrDevice device,
@@ -56,46 +49,18 @@ public partial class DiagnosticsViewModel : ObservableObject
     [RelayCommand]
     public void Refresh()
     {
-        _suppressAdapterChanged = true;
-        try
-        {
-            DeviceName = _device.FriendlyName;
-            ServiceState = UiText.LocalizeServiceState(_device.ServiceState);
-            Endpoint = _device.IpAddress is null
-                ? UiText.NotStarted
-                : $"http://{_device.IpAddress}:{_device.Port}";
-            TransportState = _device.TransportState;
-            PlayerState = _playerHost.State.ToString();
-            CurrentUrl = string.IsNullOrWhiteSpace(_playerHost.CurrentUrl) ? "-" : _playerHost.CurrentUrl;
+        DeviceName = _device.FriendlyName;
+        ServiceState = UiText.LocalizeServiceState(_device.ServiceState);
+        Endpoint = _device.IpAddress is null
+            ? UiText.NotStarted
+            : $"http://{_device.IpAddress}:{_device.Port}";
+        TransportState = _device.TransportState;
+        PlayerState = _playerHost.State.ToString();
+        CurrentUrl = string.IsNullOrWhiteSpace(_playerHost.CurrentUrl) ? "-" : _playerHost.CurrentUrl;
 
-            Adapters.Clear();
-            Adapters.Add(new AdapterOption(UiText.AdapterAuto, null));
-            foreach (var adapter in NetworkAdapters.ListIpv4().Where(a => a.Status == System.Net.NetworkInformation.OperationalStatus.Up))
-                Adapters.Add(new AdapterOption($"{adapter.Name}  ({adapter.Address})", adapter.Address));
-
-            var preferred = _settingsStore.Load().PreferredAdapterIp;
-            SelectedAdapter = Adapters.FirstOrDefault(a => a.Ip == preferred) ?? Adapters[0];
-
-            var exe = Environment.ProcessPath ?? "";
-            FirewallOk = Firewall.HasInboundAllowRule(exe);
-            FirewallStatus = FirewallOk ? UiText.FirewallOk : UiText.FirewallBlocked;
-        }
-        finally
-        {
-            _suppressAdapterChanged = false;
-        }
-    }
-
-    partial void OnSelectedAdapterChanged(AdapterOption? value)
-    {
-        if (_suppressAdapterChanged || value is null)
-            return;
-
-        if (_settingsStore.Load().PreferredAdapterIp == value.Ip)
-            return;
-
-        _settingsStore.Update(s => s.PreferredAdapterIp = value.Ip);
-        _device.SetPreferredIpAddress(value.Ip);
+        var exe = Environment.ProcessPath ?? "";
+        FirewallOk = Firewall.HasInboundAllowRule(exe);
+        FirewallStatus = FirewallOk ? UiText.FirewallOk : UiText.FirewallBlocked;
     }
 
     [RelayCommand]
@@ -180,7 +145,6 @@ public partial class DiagnosticsViewModel : ObservableObject
 
     private string BuildSummary()
     {
-        var settings = _settingsStore.Load();
         var sb = new StringBuilder();
         sb.AppendLine($"PlayerDlna {ApplicationInfo.Version} diagnostics  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"OS:              {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "x64" : "x86")})");
@@ -189,11 +153,26 @@ public partial class DiagnosticsViewModel : ObservableObject
         sb.AppendLine($"Transport:       {_device.TransportState}");
         sb.AppendLine($"Player:          {_playerHost.State}");
         sb.AppendLine($"Media:           {_playerHost.CurrentUrl ?? "-"}");
-        sb.AppendLine($"Adapter pref:    {settings.PreferredAdapterIp ?? "automatic"}");
         sb.AppendLine($"Firewall rule:   {(Firewall.HasInboundAllowRule(Environment.ProcessPath ?? "") ? "present" : "MISSING")}");
         sb.AppendLine("Adapters:");
-        foreach (var adapter in NetworkAdapters.ListIpv4())
-            sb.AppendLine($"  {adapter.Name,-40} {adapter.Address,-16} {adapter.Type} {adapter.Status}");
+        try
+        {
+            foreach (var adapter in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                foreach (var unicast in adapter.GetIPProperties().UnicastAddresses)
+                {
+                    if (unicast.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+                        System.Net.IPAddress.IsLoopback(unicast.Address))
+                        continue;
+
+                    sb.AppendLine($"  {adapter.Name,-40} {unicast.Address,-16} {adapter.NetworkInterfaceType} {adapter.OperationalStatus}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine($"  (unavailable: {ex.Message})");
+        }
         sb.AppendLine();
 
         var logPath = _fileLog?.CurrentFilePath;

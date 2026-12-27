@@ -26,7 +26,6 @@ public class DmrDeviceNetworkTests
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
     private static readonly MethodInfo OnAvailabilityChanged = typeof(DmrDevice).GetMethod("OnNetworkAvailabilityChanged", Private)!;
-    private static readonly MethodInfo OnSsdpFault = typeof(DmrDevice).GetMethod("OnSsdpFaultDetected", Private)!;
     private static readonly FieldInfo LifecycleLockField = typeof(DmrDevice).GetField("_lifecycleLock", Private)!;
 
     // The argument class only has an internal constructor.
@@ -77,8 +76,6 @@ public class DmrDeviceNetworkTests
         }
 
         public void Availability(bool isAvailable) => OnAvailabilityChanged.Invoke(Device, [null, AvailabilityArgs(isAvailable)]);
-
-        public void SsdpFault(string reason) => OnSsdpFault.Invoke(Device, [reason]);
 
         public void Dispose() => Device.Dispose();
     }
@@ -177,19 +174,42 @@ public class DmrDeviceNetworkTests
     }
 
     [NetworkFact]
-    public void AnSsdpSocketFaultRebuildsTheService()
+    public void RepeatedSignalsLeaveASettledServiceAlone()
+    {
+        using var test = new DeviceUnderTest();
+        test.Device.Start();
+        Assert.True(test.WaitFor(() => test.States.Contains(DmrServiceState.Ready), 6), string.Join(" | ", test.Log));
+        var endpoint = test.Endpoint;
+
+        test.Availability(isAvailable: true);
+        test.Availability(isAvailable: true);
+        Thread.Sleep(1500);
+
+        Assert.Equal(1, test.Count(DmrServiceState.Ready));
+        Assert.Equal(0, test.Count(DmrServiceState.WaitingForNetwork));
+        Assert.True(IsPortOpen(endpoint), "a repeated \"up\" signal must not restart the listener");
+        Assert.DoesNotContain(test.Log, line => line.Contains("restarted", StringComparison.Ordinal));
+
+        test.Availability(isAvailable: false);
+        test.Availability(isAvailable: false);
+
+        Assert.Equal(1, test.Count(DmrServiceState.WaitingForNetwork));
+        Assert.False(IsPortOpen(endpoint), "the listener must be closed while the network is reported down");
+    }
+
+    [NetworkFact]
+    public void TheProbeRestartsTheServiceWithoutAnUpSignal()
     {
         using var test = new DeviceUnderTest();
         test.Device.Start();
         Assert.True(test.WaitFor(() => test.States.Contains(DmrServiceState.Ready), 6), string.Join(" | ", test.Log));
 
-        test.SsdpFault("unit test");
+        // Only the "down" signal is delivered. The test machine is really online, so the periodic
+        // probe has to notice that on its own.
+        test.Availability(isAvailable: false);
+        Assert.Contains(DmrServiceState.WaitingForNetwork, test.States);
 
-        Assert.True(test.WaitFor(
-            () => test.Log.Any(line => line.Contains("SSDP network fault, DLNA service restarted", StringComparison.Ordinal)), 16),
-            string.Join(" | ", test.Log));
-        Assert.Equal(1, test.Count(DmrServiceState.Ready));
-        Assert.Equal(0, test.Count(DmrServiceState.WaitingForNetwork));
+        Assert.True(test.WaitFor(() => test.Count(DmrServiceState.Ready) == 2, 12), string.Join(" | ", test.Log));
     }
 
     [NetworkFact]

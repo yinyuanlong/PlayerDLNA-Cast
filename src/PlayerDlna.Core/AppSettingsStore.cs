@@ -101,9 +101,6 @@ public sealed class PlayerDlnaSettings
 
     public string? LastAudioSaveDirectory { get; set; }
 
-    // The adapter the renderer binds to; null/empty means automatic.
-    public string? PreferredAdapterIp { get; set; }
-
     public int Volume { get; set; } = DefaultVolume;
 
     public string PlaybackProfile { get; set; } = nameof(Playback.PlaybackProfile.StableContinuous);

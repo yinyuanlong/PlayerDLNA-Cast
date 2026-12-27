@@ -17,9 +17,6 @@ public class SsdpPublisher : IDisposable
     private string _location = "";
     private string _uuid = "";
     private string _friendlyName = "";
-    private int _faultSignaled;
-
-    public event Action<string>? FaultDetected;
 
     public SsdpPublisher(Action<string> log)
     {
@@ -52,7 +49,6 @@ public class SsdpPublisher : IDisposable
         catch (Exception ex)
         {
             _log($"SSDP initial alive error: {ex.Message}");
-            SignalFault(ex.Message);
         }
     }
 
@@ -84,13 +80,11 @@ public class SsdpPublisher : IDisposable
             catch (SocketException ex)
             {
                 _log($"SSDP listen socket error: {ex.Message}");
-                SignalFault(ex.Message);
                 break;
             }
             catch (Exception ex)
             {
                 _log($"SSDP listen error: {ex.Message}");
-                SignalFault(ex.Message);
                 break;
             }
         }
@@ -118,7 +112,6 @@ public class SsdpPublisher : IDisposable
                 catch (Exception ex)
                 {
                     _log($"SSDP announcement error: {ex.Message}");
-                    SignalFault(ex.Message);
                 }
             }
         }
@@ -151,7 +144,6 @@ public class SsdpPublisher : IDisposable
             catch (SocketException ex)
             {
                 _log($"SSDP search response error: {ex.Message}");
-                SignalFault(ex.Message);
                 break;
             }
         }
@@ -188,12 +180,6 @@ public class SsdpPublisher : IDisposable
                 break;
             }
         }
-    }
-
-    private void SignalFault(string reason)
-    {
-        if (Interlocked.Exchange(ref _faultSignaled, 1) == 0)
-            FaultDetected?.Invoke(reason);
     }
 
     private IEnumerable<(string SearchTarget, string Usn)> GetSearchTargets()
