@@ -565,6 +565,19 @@ public partial class MainWindow : Window
         _diagnosticsWindow.Show();
     }
 
+    // Same behaviour as the Up/Down keys: one wheel notch steps the volume by 5 and shows the
+    // toast. Nothing in the main window scrolls, so the wheel is free for this.
+    private void OnWindowMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            var feedback = vm.StepVolumeByShortcut(e.Delta > 0 ? 5 : -5);
+            ShowShortcutOsd(feedback.IconGlyph, feedback.Message);
+        }
+
+        e.Handled = true;
+    }
+
     private void OnTogglePlayPauseClick(object sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel vm)

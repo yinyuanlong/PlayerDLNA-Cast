@@ -12,6 +12,7 @@
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         Background="#101010"
+        PreviewMouseWheel="OnWindowMouseWheel"
         Icon="pack://application:,,,/Assets/AppIcon.ico">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
