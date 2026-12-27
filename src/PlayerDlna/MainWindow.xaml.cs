@@ -10,7 +10,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Media3D;
-using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 using System.Windows.Threading;
@@ -24,9 +23,8 @@ public partial class MainWindow : Window
     private const double TopHoverTriggerHeight = 32;
     private const double BottomHoverTriggerHeight = 32;
     private const double HoverExitBuffer = 12;
-    private const double FloatingChromeMargin = 16;
-    private const double FallbackTopPanelHeight = 120;
-    private const double FallbackBottomPanelHeight = 72;
+    private const double FallbackTopPanelHeight = 72;
+    private const double FallbackBottomPanelHeight = 56;
     private const int SeekRepeatIntervalMs = 180;
     private const int VolumeRepeatIntervalMs = 120;
     private const int ShortcutOsdDurationMs = 1500;
@@ -45,7 +43,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _chromeHoverTimer;
     private readonly DispatcherTimer _shortcutOsdTimer;
     private readonly WindowChrome? _windowedChrome;
-    private DebugWindow? _debugWindow;
     private DiagnosticsWindow? _diagnosticsWindow;
     private SettingsWindow? _settingsWindow;
     private HwndSource? _mainSource;
@@ -188,13 +185,11 @@ public partial class MainWindow : Window
             vm.PropertyChanged += OnViewModelPropertyChanged;
             VideoOverlayLayer.DataContext = vm;
             ApplyEmptyScreenState(vm.IsEmptyScreen);
-            ApplyDebugWindowState(vm.IsDebugVisible);
         }
         else
         {
             VideoOverlayLayer.DataContext = null;
             ApplyEmptyScreenState(isEmptyScreen: true);
-            ApplyDebugWindowState(false);
         }
     }
 
@@ -295,20 +290,25 @@ public partial class MainWindow : Window
         ShortcutOsdPanel.Visibility = Visibility.Collapsed;
     }
 
-    private void OnLinkRequestNavigate(object sender, RequestNavigateEventArgs e)
+    // The product page ships next to the exe as website\index.html (linked in the project file).
+    private void OnOfficialSiteClick(object sender, RoutedEventArgs e)
     {
-        try
+        // System.IO is spelled out: "Path" alone resolves to the WPF shape.
+        var page = System.IO.Path.Combine(AppContext.BaseDirectory, "website", "index.html");
+        if (!System.IO.File.Exists(page))
         {
-            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri)
-            {
-                UseShellExecute = true
-            });
-        }
-        catch
-        {
+            ShowShortcutOsd("\uE783", UiText.OfficialSiteMissing);
+            return;
         }
 
-        e.Handled = true;
+        try
+        {
+            Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowShortcutOsd("\uE783", UiText.OfficialSiteOpenFailed(ex.Message));
+        }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -316,15 +316,14 @@ public partial class MainWindow : Window
         if (sender is not MainViewModel vm)
             return;
 
-        if (e.PropertyName == nameof(MainViewModel.IsDebugVisible))
-            ApplyDebugWindowState(vm.IsDebugVisible);
-        else if (e.PropertyName == nameof(MainViewModel.IsEmptyScreen))
+        if (e.PropertyName == nameof(MainViewModel.IsEmptyScreen))
             ApplyEmptyScreenState(vm.IsEmptyScreen);
     }
 
     private void ApplyEmptyScreenState(bool isEmptyScreen)
     {
         EmptyScreenBackdrop.Visibility = isEmptyScreen ? Visibility.Visible : Visibility.Collapsed;
+        ApplyChromeVisibility();
 
         var shouldAnimate = isEmptyScreen && SystemParameters.ClientAreaAnimation;
         if (shouldAnimate == _isIdleAnimationRunning)
@@ -609,7 +608,6 @@ public partial class MainWindow : Window
     {
         var hasOuterFrame = !_isFullscreen && WindowState == WindowState.Normal;
         WindowOuterBorder.BorderThickness = hasOuterFrame ? new Thickness(1) : new Thickness(0);
-        WindowOuterBorder.Padding = hasOuterFrame ? new Thickness(3) : new Thickness(0);
 
         if (_windowedChrome is not null)
             _windowedChrome.ResizeBorderThickness = hasOuterFrame ? new Thickness(6) : new Thickness(0);
@@ -629,10 +627,13 @@ public partial class MainWindow : Window
         ApplyChromeVisibility();
     }
 
+    // In a window without video the bars are part of the page and stay put. With video, or in
+    // fullscreen, each bar hides until the mouse approaches the edge it belongs to.
     private void ApplyChromeVisibility()
     {
-        HeaderPanel.Visibility = _isTopPanelHovered ? Visibility.Visible : Visibility.Collapsed;
-        ControlsPanel.Visibility = _isBottomPanelHovered ? Visibility.Visible : Visibility.Collapsed;
+        var keepVisible = !_isFullscreen && DataContext is MainViewModel { IsEmptyScreen: true };
+        HeaderPanel.Visibility = keepVisible || _isTopPanelHovered ? Visibility.Visible : Visibility.Collapsed;
+        ControlsPanel.Visibility = keepVisible || _isBottomPanelHovered ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnChromeHoverTimerTick(object? sender, EventArgs e)
@@ -650,11 +651,9 @@ public partial class MainWindow : Window
 
         var topHideLimit = Math.Max(
             TopHoverTriggerHeight,
-            FloatingChromeMargin +
             (HeaderPanel.ActualHeight > 0 ? HeaderPanel.ActualHeight : FallbackTopPanelHeight) + HoverExitBuffer);
         var bottomHideLimit = Math.Max(
             BottomHoverTriggerHeight,
-            FloatingChromeMargin +
             (ControlsPanel.ActualHeight > 0 ? ControlsPanel.ActualHeight : FallbackBottomPanelHeight) + HoverExitBuffer);
 
         var isHeaderCaptured = Mouse.Captured is DependencyObject headerCaptured &&
@@ -707,45 +706,6 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private void ApplyDebugWindowState(bool isDebugVisible)
-    {
-        if (!isDebugVisible)
-        {
-            var window = _debugWindow;
-            _debugWindow = null;
-            window?.Close();
-            return;
-        }
-
-        if (_debugWindow is not null)
-        {
-            if (!_debugWindow.IsVisible)
-                _debugWindow.Show();
-
-            _debugWindow.Activate();
-            return;
-        }
-
-        _debugWindow = new DebugWindow
-        {
-            Owner = this,
-            DataContext = DataContext
-        };
-        _debugWindow.Closed += OnDebugWindowClosed;
-        _debugWindow.Show();
-    }
-
-    private void OnDebugWindowClosed(object? sender, EventArgs e)
-    {
-        if (_debugWindow is not null)
-            _debugWindow.Closed -= OnDebugWindowClosed;
-
-        _debugWindow = null;
-
-        if (DataContext is MainViewModel vm && vm.IsDebugVisible)
-            vm.IsDebugVisible = false;
-    }
-
     private void OnClosed(object? sender, EventArgs e)
     {
         _chromeHoverTimer.Stop();
@@ -754,10 +714,6 @@ public partial class MainWindow : Window
         _overlaySource?.RemoveHook(OnOverlayWindowMessage);
         if (_isIdleAnimationRunning)
             _idleAnimation?.Stop(EmptyScreenBackdrop);
-
-        var window = _debugWindow;
-        _debugWindow = null;
-        window?.Close();
 
         var diagnostics = _diagnosticsWindow;
         _diagnosticsWindow = null;

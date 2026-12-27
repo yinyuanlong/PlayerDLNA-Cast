@@ -31,8 +31,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isFullscreen;
     [ObservableProperty] private bool _isEmptyScreen = true;
     [ObservableProperty] private bool _isWaitingForNetwork;
-    [ObservableProperty] private bool _isDebugVisible;
-    [ObservableProperty] private string _playbackDiagnostics = "";
     [ObservableProperty] private string _playbackTimeText = "0:00:00 / 0:00:00";
     [ObservableProperty] private double _playbackPositionMs;
     [ObservableProperty] private double _playbackDurationMs = 1;
@@ -86,7 +84,6 @@ public partial class MainViewModel : ObservableObject
         _device.ServiceStateChanged += OnDeviceServiceStateChanged;
         _playerHost.Log += OnLog;
         _playerHost.PlaybackStateChanged += OnPlaybackStateChanged;
-        _playerHost.DiagnosticsUpdated += OnDiagnosticsUpdated;
         _playerHost.ProgressUpdated += OnProgressUpdated;
         _playerHost.VolumeChanged += OnVolumeChangedFromPlayer;
         _playerHost.VideoActiveChanged += OnVideoActiveChanged;
@@ -95,7 +92,6 @@ public partial class MainViewModel : ObservableObject
 
         DeviceName = _device.FriendlyName;
         MediaPlayer = _playerHost.MediaPlayer;
-        PlaybackDiagnostics = UiText.FormatPlaybackDiagnostics(_playerHost.LastDiagnostics);
         PlaybackTimeText = $"{_playerHost.LastProgress.PositionText} / {_playerHost.LastProgress.DurationText}";
         PlaybackDurationMs = Math.Max(_playerHost.LastProgress.DurationMs, 1);
         PlaybackPositionMs = Math.Min(_playerHost.LastProgress.PositionMs, PlaybackDurationMs);
@@ -347,14 +343,6 @@ public partial class MainViewModel : ObservableObject
                 IsEmptyScreen = !hasActiveVideo;
             });
         }
-    }
-
-    private void OnDiagnosticsUpdated(PlaybackDiagnosticsSnapshot snapshot)
-    {
-        Application.Current?.Dispatcher.Invoke(() =>
-        {
-            PlaybackDiagnostics = UiText.FormatPlaybackDiagnostics(snapshot);
-        });
     }
 
     private void OnProgressUpdated(PlaybackProgressSnapshot snapshot)

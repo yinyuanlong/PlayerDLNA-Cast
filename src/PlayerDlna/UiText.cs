@@ -12,15 +12,16 @@ internal static class UiText
         ? $"PlayerDlna {ApplicationInfo.Version} - DLNA 接收器"
         : $"PlayerDlna {ApplicationInfo.Version} - DLNA Receiver";
 
-    public static string DebugTitle => UseSimplifiedChinese
-        ? $"PlayerDlna {ApplicationInfo.Version} - 调试信息"
-        : $"PlayerDlna {ApplicationInfo.Version} - Debug Info";
-
     public static string Device => UseSimplifiedChinese ? "设备" : "Device";
     public static string NameLabel => UseSimplifiedChinese ? "名称: " : "Name: ";
     public static string StatusLabel => UseSimplifiedChinese ? "状态: " : "Status: ";
-    public static string AuthorLabel => UseSimplifiedChinese ? "作者: " : "Author: ";
-    public static string ShowDebugInfo => UseSimplifiedChinese ? "显示调试信息" : "Show Debug Info";
+    public static string OfficialSite => UseSimplifiedChinese ? "官网" : "Website";
+    public static string OfficialSiteMissing => UseSimplifiedChinese
+        ? "未找到官网页面 (website\\index.html)"
+        : "Website page not found (website\\index.html)";
+    public static string OfficialSiteOpenFailed(string message) => UseSimplifiedChinese
+        ? $"官网打开失败: {message}"
+        : $"Could not open the website: {message}";
     public static string SaveAudio => UseSimplifiedChinese ? "保存音频" : "Save Audio";
     public static string SaveAudioTitle => UseSimplifiedChinese ? "保存音频" : "Save Audio";
     public static string AudioFormat => UseSimplifiedChinese ? "音频格式" : "Audio format";
@@ -91,8 +92,8 @@ internal static class UiText
         ? "支持 DLNA 无线投屏"
         : "Supports DLNA casting";
     public static string WelcomeHoverTip => UseSimplifiedChinese
-        ? "鼠标移至顶部或底部可呼出控制栏  ·  按 F11 切换全屏"
-        : "Move cursor to top or bottom edge for controls  ·  Press F11 to toggle fullscreen";
+        ? "信息与控制栏常驻  ·  按 F11 切换全屏"
+        : "The bars always stay visible  ·  Press F11 to toggle fullscreen";
     public static string WelcomeFullscreenTip => UseSimplifiedChinese
         ? "鼠标移至顶部或底部可呼出控制栏  ·  按 Esc 或 F11 退出全屏"
         : "Move cursor to top or bottom edge for controls  ·  Press Esc or F11 to exit fullscreen";
@@ -103,7 +104,6 @@ internal static class UiText
     public static string WaitingForNetwork => UseSimplifiedChinese ? "等待网络恢复..." : "Waiting for network...";
     public static string StreamUrl => UseSimplifiedChinese ? "媒体地址" : "Stream URL";
     public static string Metadata => UseSimplifiedChinese ? "元数据" : "Metadata";
-    public static string PlaybackDiagnostics => UseSimplifiedChinese ? "播放诊断" : "Playback Diagnostics";
     public static string AirPlayControl => UseSimplifiedChinese ? "AirPlay 控制" : "AirPlay Control";
     public static string StartAirPlay => UseSimplifiedChinese ? "启动 AirPlay" : "Start AirPlay";
     public static string StopAirPlay => UseSimplifiedChinese ? "停止 AirPlay" : "Stop AirPlay";
@@ -229,20 +229,6 @@ internal static class UiText
     public static string AudioSaveStartFailed(string message) => UseSimplifiedChinese
         ? $"无法启动 FFmpeg: {message}"
         : $"Could not start FFmpeg: {message}";
-
-    public static string FormatPlaybackDiagnostics(Playback.PlaybackDiagnosticsSnapshot snapshot)
-    {
-        if (!UseSimplifiedChinese)
-            return snapshot.ToInvariantDisplayString();
-
-        return
-            $"输入码率: {snapshot.InputBitrate:F2} kb/s{Environment.NewLine}" +
-            $"解复用码率: {snapshot.DemuxBitrate:F2} kb/s{Environment.NewLine}" +
-            $"解复用中断: {snapshot.DemuxDiscontinuity}{Environment.NewLine}" +
-            $"已显示画面: {snapshot.DisplayedPictures}{Environment.NewLine}" +
-            $"丢失画面: {snapshot.LostPictures}{Environment.NewLine}" +
-            $"丢失音频缓冲: {snapshot.LostAudioBuffers}";
-    }
 
     public static string LocalizeAirPlayStatus(string status)
     {

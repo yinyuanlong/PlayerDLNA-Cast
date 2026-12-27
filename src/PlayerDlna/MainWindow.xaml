@@ -21,62 +21,6 @@
                       UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
-        <Style x:Key="DarkHyperlinkStyle" TargetType="Hyperlink">
-            <Setter Property="Foreground" Value="#7AB8FF"/>
-            <Setter Property="TextDecorations" Value="None"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="#A8D1FF"/>
-                    <Setter Property="TextDecorations" Value="Underline"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="DarkCheckBoxStyle" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#D6DCE5"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
-                            <Border x:Name="CheckBorder"
-                                    Width="16"
-                                    Height="16"
-                                    CornerRadius="4"
-                                    Background="#1F2530"
-                                    BorderBrush="#4A5568"
-                                    BorderThickness="1"
-                                    VerticalAlignment="Center"
-                                    Margin="0,0,7,0">
-                                <TextBlock x:Name="CheckGlyph"
-                                           Text="&#xE73E;"
-                                           FontFamily="Segoe MDL2 Assets"
-                                           FontSize="10"
-                                           Foreground="#FFFFFF"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           Visibility="Collapsed"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="CheckBorder" Property="Background" Value="#3B82F6"/>
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="#5BA3FF"/>
-                                <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="#7AB8FF"/>
-                                <Setter Property="Foreground" Value="#FFFFFF"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="DarkActionButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="#232A36"/>
             <Setter Property="BorderBrush" Value="#343F52"/>
@@ -207,7 +151,7 @@
             Background="#101010"
             BorderBrush="#28303D"
             BorderThickness="1"
-            Padding="3">
+            Padding="0">
         <Grid x:Name="RootGrid">
             <Grid.RowDefinitions>
                 <RowDefinition x:Name="HeaderRow" Height="Auto"/>
@@ -409,15 +353,16 @@
                         </Border>
 
                         <!-- Both windowed and fullscreen modes host HeaderPanel and ControlsPanel inside
-                             VideoOverlayLayer so they always float over the video without taking height. -->
+                             VideoOverlayLayer so they always float over the video without taking height.
+                             Both are flush with the picture's edges: square, spanning the full width. -->
                         <Border x:Name="HeaderPanel"
                                 VerticalAlignment="Top"
                                 Background="#F2181C24"
                                 BorderBrush="#28303D"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                BorderThickness="0,0,0,1"
+                                CornerRadius="0"
                                 Padding="14,12"
-                                Margin="16"
+                                Margin="0"
                                 Visibility="Collapsed"
                                 PreviewMouseLeftButtonDown="OnHeaderPanelMouseLeftButtonDown">
                             <Grid>
@@ -457,52 +402,38 @@
                                     </Grid>
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock VerticalAlignment="Center" Margin="0,0,16,0" Foreground="#9BA6B5">
-                                            <Run Text="{x:Static local:UiText.AuthorLabel}" FontWeight="SemiBold" Foreground="#9BA6B5"/>
-                                            <Run Text="PlayerDlna" Foreground="#EEF2F7"/>
-                                            <Run Text="  "/>
-                                            <Hyperlink Style="{StaticResource DarkHyperlinkStyle}"
-                                                       NavigateUri="https://github.com/ohkey555/PlayerDlna"
-                                                       RequestNavigate="OnLinkRequestNavigate">GitHub</Hyperlink>
-                                            <Run Text="  "/>
-                                            <Hyperlink Style="{StaticResource DarkHyperlinkStyle}"
-                                                       NavigateUri="https://space.bilibili.com/600543110"
-                                                       RequestNavigate="OnLinkRequestNavigate">BiliBili</Hyperlink>
-                                        </TextBlock>
-                                        <CheckBox Style="{StaticResource DarkCheckBoxStyle}"
-                                                  Content="{x:Static local:UiText.ShowDebugInfo}"
-                                                  VerticalAlignment="Center"
-                                                  IsChecked="{Binding IsDebugVisible, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                                        <Button Style="{StaticResource DarkActionButtonStyle}"
-                                                Content="{x:Static local:UiText.Settings}"
-                                                Width="76"
-                                                Height="30"
-                                                Click="OnSettingsClick"/>
-                                        <Button Style="{StaticResource DarkActionButtonStyle}"
-                                                Content="{x:Static local:UiText.Diagnostics}"
-                                                Width="76"
-                                                Height="30"
-                                                Margin="12,0,0,0"
-                                                Click="OnDiagnosticsClick"/>
-                                        <Button Style="{StaticResource DarkActionButtonStyle}"
-                                                Content="{x:Static local:UiText.SaveAudio}"
-                                                Width="104"
-                                                Height="30"
-                                                Margin="12,0,0,0"
-                                                Command="{Binding OpenSaveAudioCommand}"
-                                                ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
-                                    </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource DarkActionButtonStyle}"
+                                            Content="{x:Static local:UiText.OfficialSite}"
+                                            Width="64"
+                                            Height="30"
+                                            Click="OnOfficialSiteClick"/>
+                                    <Button Style="{StaticResource DarkActionButtonStyle}"
+                                            Content="{x:Static local:UiText.Settings}"
+                                            Width="76"
+                                            Height="30"
+                                            Margin="12,0,0,0"
+                                            Click="OnSettingsClick"/>
+                                    <Button Style="{StaticResource DarkActionButtonStyle}"
+                                            Content="{x:Static local:UiText.Diagnostics}"
+                                            Width="76"
+                                            Height="30"
+                                            Margin="12,0,0,0"
+                                            Click="OnDiagnosticsClick"/>
+                                    <Button Style="{StaticResource DarkActionButtonStyle}"
+                                            Content="{x:Static local:UiText.SaveAudio}"
+                                            Width="104"
+                                            Height="30"
+                                            Margin="12,0,0,0"
+                                            Command="{Binding OpenSaveAudioCommand}"
+                                            ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
                                 </StackPanel>
 
                                 <StackPanel x:Name="WindowControlButtonsPanel"
                                             Grid.Column="2"
                                             Orientation="Horizontal"
-                                            VerticalAlignment="Top"
-                                            Margin="16,-4,-4,0">
+                                            VerticalAlignment="Center"
+                                            Margin="16,0,0,0">
                                     <StackPanel.Resources>
                                         <Style x:Key="WindowCaptionButtonStyle" TargetType="Button">
                                             <Setter Property="Width" Value="34"/>
@@ -584,10 +515,10 @@
                                 VerticalAlignment="Bottom"
                                 Background="#F2181C24"
                                 BorderBrush="#28303D"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                BorderThickness="0,1,0,0"
+                                CornerRadius="0"
                                 Padding="12,10"
-                                Margin="16,0,16,16"
+                                Margin="0"
                                 Visibility="Collapsed">
                             <Border.Resources>
                                 <Style x:Key="IconButtonStyle" TargetType="Button">

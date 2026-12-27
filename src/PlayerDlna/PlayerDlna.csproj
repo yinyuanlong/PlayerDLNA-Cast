@@ -29,6 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The 官网 button opens this page from the default browser. -->
+    <Content Include="..\..\website\index.html"
+             Link="website\index.html"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\third_party\ffmpeg-static\ffmpeg.exe"
              Link="tools\ffmpeg\ffmpeg.exe"
              CopyToOutputDirectory="PreserveNewest"
