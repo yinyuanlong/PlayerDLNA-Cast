@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         };
         _shortcutOsdTimer.Tick += OnShortcutOsdTimerTick;
         VideoOverlayLayer.Loaded += OnVideoOverlayLayerLoaded;
+        VideoSurface.Loaded += OnVideoSurfaceLoaded;
         DataContextChanged += OnDataContextChanged;
         PreviewKeyDown += OnWindowPreviewKeyDown;
         PreviewKeyUp += OnWindowPreviewKeyUp;
@@ -288,6 +289,37 @@ public partial class MainWindow : Window
     {
         _shortcutOsdTimer.Stop();
         ShortcutOsdPanel.Visibility = Visibility.Collapsed;
+    }
+
+    // While VLC swaps its video output between two casts, the WinForms control hosting it repaints
+    // with its default light background - the white flash. Paint that control black.
+    private void OnVideoSurfaceLoaded(object sender, RoutedEventArgs e)
+    {
+        if (TryBlackOutVideoHost())
+            return;
+
+        // The host comes with LibVLCSharp's template; retry once the layout settles.
+        VideoSurface.LayoutUpdated -= OnVideoSurfaceLayoutUpdated;
+        VideoSurface.LayoutUpdated += OnVideoSurfaceLayoutUpdated;
+    }
+
+    private void OnVideoSurfaceLayoutUpdated(object? sender, EventArgs e)
+    {
+        VideoSurface.LayoutUpdated -= OnVideoSurfaceLayoutUpdated;
+        if (!TryBlackOutVideoHost())
+            VideoSurface.LayoutUpdated += OnVideoSurfaceLayoutUpdated;
+    }
+
+    private bool TryBlackOutVideoHost()
+    {
+        if (FindDescendant<System.Windows.Forms.Integration.WindowsFormsHost>(VideoSurface) is { } host &&
+            host.Child is System.Windows.Forms.Control control)
+        {
+            control.BackColor = System.Drawing.Color.Black;
+            return true;
+        }
+
+        return false;
     }
 
     // The product page ships next to the exe as website\index.html (linked in the project file).
@@ -710,6 +742,23 @@ public partial class MainWindow : Window
             _hasWindowedBounds = true;
 
         ApplyWindowChromeState();
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : class
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+                return match;
+
+            var descendant = FindDescendant<T>(child);
+            if (descendant is not null)
+                return descendant;
+        }
+
+        return null;
     }
 
     private static bool IsDescendantOf(DependencyObject element, DependencyObject ancestor)
