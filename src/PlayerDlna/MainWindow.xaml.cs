@@ -49,6 +49,8 @@ public partial class MainWindow : Window
     private bool _trayModeEnabled;
     private bool _isHiddenToTray;
     private bool _allowRealClose;
+    private Window? _vlcOverlayWindow;
+    private bool _vlcOverlayHidden;
     private HwndSource? _mainSource;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
@@ -179,6 +181,13 @@ public partial class MainWindow : Window
         // is enough to bring the window forward.
         Topmost = true;
         Topmost = false;
+
+        // The tray also hid LibVLCSharp's overlay window; bring that back with this one.
+        if (_vlcOverlayHidden)
+        {
+            _vlcOverlayHidden = false;
+            GetVlcOverlayWindow()?.Show();
+        }
     }
 
     // Tray mode: the close button parks the app in the tray and the window only exists while
@@ -276,6 +285,38 @@ public partial class MainWindow : Window
         _isHiddenToTray = true;
         CloseSubWindows();
         Hide();
+
+        // Hide LibVLCSharp's overlay window as well: it hosts the welcome page and the bars and
+        // does not follow its owner's visibility, so alone it would stay as an inert ghost.
+        if (GetVlcOverlayWindow() is { IsVisible: true } overlay)
+        {
+            overlay.Hide();
+            _vlcOverlayHidden = true;
+        }
+    }
+
+    // LibVLCSharp hosts VideoView.Content in an internal top-level window (its airspace fix).
+    // There is no public API for it, hence the reflection; the member name is stable in the
+    // pinned 3.9.7.1 package.
+    private Window? GetVlcOverlayWindow()
+    {
+        if (_vlcOverlayWindow is { } known)
+            return known;
+
+        try
+        {
+            var property = VideoSurface.GetType().GetProperty("ForegroundWindow",
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic);
+            _vlcOverlayWindow = property?.GetValue(VideoSurface) as Window;
+        }
+        catch
+        {
+            // Without the overlay window only the old symptom remains; nothing else depends on it.
+        }
+
+        return _vlcOverlayWindow;
     }
 
     // Parks the owned windows with the main one; they would otherwise float over other apps.
