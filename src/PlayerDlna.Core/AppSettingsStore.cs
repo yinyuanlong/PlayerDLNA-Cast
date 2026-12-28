@@ -104,4 +104,7 @@ public sealed class PlayerDlnaSettings
     public int Volume { get; set; } = DefaultVolume;
 
     public string PlaybackProfile { get; set; } = nameof(Playback.PlaybackProfile.StableContinuous);
+
+    // Tray mode: the window parks in the tray instead of exiting, and only shows while casting.
+    public bool TrayMode { get; set; }
 }

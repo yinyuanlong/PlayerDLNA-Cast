@@ -45,6 +45,10 @@ public partial class MainWindow : Window
     private readonly WindowChrome? _windowedChrome;
     private DiagnosticsWindow? _diagnosticsWindow;
     private SettingsWindow? _settingsWindow;
+    private System.Windows.Forms.NotifyIcon? _trayIcon;
+    private bool _trayModeEnabled;
+    private bool _isHiddenToTray;
+    private bool _allowRealClose;
     private HwndSource? _mainSource;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
@@ -81,6 +85,9 @@ public partial class MainWindow : Window
         LocationChanged += OnWindowBoundsChanged;
         SizeChanged += OnWindowBoundsChanged;
         Closed += OnClosed;
+
+        // Session end (logoff, shutdown) must really close even in tray mode.
+        System.Windows.Application.Current.SessionEnding += (_, _) => _allowRealClose = true;
 
         ApplyWindowChromeState();
         _chromeHoverTimer.Start();
@@ -172,6 +179,124 @@ public partial class MainWindow : Window
         // is enough to bring the window forward.
         Topmost = true;
         Topmost = false;
+    }
+
+    // Tray mode: the close button parks the app in the tray and the window only exists while
+    // something plays (or the user summoned it). Switching the mode off restores the window.
+    public void SetTrayMode(bool enabled)
+    {
+        if (_trayModeEnabled == enabled)
+            return;
+
+        _trayModeEnabled = enabled;
+        if (enabled)
+        {
+            CreateTrayIcon();
+        }
+        else
+        {
+            DisposeTrayIcon();
+            if (_isHiddenToTray)
+                ShowFromTray();
+        }
+    }
+
+    private void CreateTrayIcon()
+    {
+        if (_trayIcon is not null)
+            return;
+
+        var icon = new System.Windows.Forms.NotifyIcon
+        {
+            Text = UiText.TrayTooltip,
+            Visible = true
+        };
+        if (LoadTrayIcon() is { } drawingIcon)
+            icon.Icon = drawingIcon;
+
+        icon.DoubleClick += (_, _) => ShowFromTray();
+        icon.MouseClick += (_, e) =>
+        {
+            if (e.Button == System.Windows.Forms.MouseButtons.Left)
+                ShowFromTray();
+        };
+
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add(UiText.TrayShow, null, (_, _) => ShowFromTray());
+        menu.Items.Add(UiText.TrayExit, null, (_, _) => ExitFromTray());
+        icon.ContextMenuStrip = menu;
+
+        _trayIcon = icon;
+    }
+
+    private static System.Drawing.Icon? LoadTrayIcon()
+    {
+        try
+        {
+            var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/AppIcon.ico"))?.Stream;
+            if (stream is not null)
+            {
+                using (stream)
+                    return new System.Drawing.Icon(stream);
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            return Environment.ProcessPath is { } path ? System.Drawing.Icon.ExtractAssociatedIcon(path) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void DisposeTrayIcon()
+    {
+        if (_trayIcon is null)
+            return;
+
+        _trayIcon.Visible = false;
+        _trayIcon.Icon?.Dispose();
+        _trayIcon.Dispose();
+        _trayIcon = null;
+    }
+
+    private void ShowFromTray()
+    {
+        _isHiddenToTray = false;
+        ActivateFromBackground();
+    }
+
+    private void HideToTray()
+    {
+        _isHiddenToTray = true;
+        CloseSubWindows();
+        Hide();
+    }
+
+    // Parks the owned windows with the main one; they would otherwise float over other apps.
+    private void CloseSubWindows()
+    {
+        var diagnostics = _diagnosticsWindow;
+        _diagnosticsWindow = null;
+        diagnostics?.Close();
+
+        var settings = _settingsWindow;
+        _settingsWindow = null;
+        settings?.Close();
+
+        (DataContext as MainViewModel)?.CloseAudioSaveWindow();
+    }
+
+    private void ExitFromTray()
+    {
+        _allowRealClose = true;
+        DisposeTrayIcon();
+        System.Windows.Application.Current.Shutdown();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -356,6 +481,15 @@ public partial class MainWindow : Window
     {
         EmptyScreenBackdrop.Visibility = isEmptyScreen ? Visibility.Visible : Visibility.Collapsed;
         ApplyChromeVisibility();
+
+        // Tray mode: a cast summons the window, its end sends the window back to the tray.
+        if (_trayModeEnabled)
+        {
+            if (isEmptyScreen)
+                HideToTray();
+            else
+                ShowFromTray();
+        }
 
         var shouldAnimate = isEmptyScreen && SystemParameters.ClientAreaAnimation;
         if (shouldAnimate == _isIdleAnimationRunning)
@@ -777,6 +911,20 @@ public partial class MainWindow : Window
         return false;
     }
 
+    // In tray mode the close button parks the app in the tray instead of quitting; real exits go
+    // through the tray menu, application shutdown or the end of the Windows session.
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (_trayModeEnabled && !_allowRealClose)
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _chromeHoverTimer.Stop();
@@ -785,6 +933,7 @@ public partial class MainWindow : Window
         _overlaySource?.RemoveHook(OnOverlayWindowMessage);
         if (_isIdleAnimationRunning)
             _idleAnimation?.Stop(EmptyScreenBackdrop);
+        DisposeTrayIcon();
 
         var diagnostics = _diagnosticsWindow;
         _diagnosticsWindow = null;

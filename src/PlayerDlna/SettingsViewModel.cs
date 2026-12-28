@@ -9,7 +9,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly VlcPlayerHost _playerHost;
     private readonly AppSettingsStore _settingsStore;
-    private bool _suppressProfileChanged;
+    private bool _loadingUi;
 
     public IReadOnlyList<PlaybackProfileOption> PlaybackProfiles { get; } =
     [
@@ -19,6 +19,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private PlaybackProfileOption? _selectedPlaybackProfile;
     [ObservableProperty] private string _rememberedVolumeText = "80%";
+    [ObservableProperty] private bool _autoStartEnabled;
+    [ObservableProperty] private bool _trayModeEnabled;
 
     public SettingsViewModel(VlcPlayerHost playerHost, AppSettingsStore settingsStore)
     {
@@ -29,26 +31,46 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public void Refresh()
     {
-        _suppressProfileChanged = true;
+        _loadingUi = true;
         try
         {
             var settings = _settingsStore.Load();
             var profile = AppSettingsStore.ParsePlaybackProfile(settings.PlaybackProfile);
             SelectedPlaybackProfile = PlaybackProfiles.FirstOrDefault(p => p.Profile == profile) ?? PlaybackProfiles[0];
             RememberedVolumeText = $"{settings.Volume}%";
+            // The registry is the single source of truth for auto-start (an entry with a stale
+            // exe path counts as off, so re-checking the box refreshes the path).
+            AutoStartEnabled = AutoStart.IsEnabled();
+            TrayModeEnabled = settings.TrayMode;
         }
         finally
         {
-            _suppressProfileChanged = false;
+            _loadingUi = false;
         }
     }
 
     partial void OnSelectedPlaybackProfileChanged(PlaybackProfileOption? value)
     {
-        if (_suppressProfileChanged || value is null)
+        if (_loadingUi || value is null)
             return;
 
         _settingsStore.Update(s => s.PlaybackProfile = value.Profile.ToString());
         _playerHost.UpdatePlaybackProfile(value.Profile);
+    }
+
+    partial void OnAutoStartEnabledChanged(bool value)
+    {
+        if (_loadingUi)
+            return;
+
+        AutoStart.SetEnabled(value);
+    }
+
+    partial void OnTrayModeEnabledChanged(bool value)
+    {
+        if (_loadingUi)
+            return;
+
+        _settingsStore.Update(s => s.TrayMode = value);
     }
 }

@@ -142,6 +142,15 @@ internal static class UiText
         : "Fast start (1s cache, may stutter on weak networks)";
     public static string SettingsRememberedVolume => UseSimplifiedChinese ? "已记住音量" : "Remembered volume";
     public static string SettingsBadgeLive => UseSimplifiedChinese ? "实时持久化" : "Saved instantly";
+    public static string SettingsGeneral => UseSimplifiedChinese ? "通用" : "General";
+    public static string AutoStart => UseSimplifiedChinese ? "开机自启" : "Run at startup";
+    public static string TrayMode => UseSimplifiedChinese ? "托盘模式" : "Tray mode";
+    public static string TrayModeHint => UseSimplifiedChinese
+        ? "开启后关闭窗口缩到托盘继续运行；投屏开始时自动显示窗口，结束后自动收起。"
+        : "Closing the window keeps the app running in the tray; the window appears while casting.";
+    public static string TrayTooltip => UseSimplifiedChinese ? "轻映 PlayerDlna" : "PlayerDlna";
+    public static string TrayShow => UseSimplifiedChinese ? "显示主窗口" : "Show main window";
+    public static string TrayExit => UseSimplifiedChinese ? "退出" : "Exit";
     public static string DiagnosticsTitle => UseSimplifiedChinese
         ? $"PlayerDlna {ApplicationInfo.Version} - 诊断"
         : $"PlayerDlna {ApplicationInfo.Version} - Diagnostics";

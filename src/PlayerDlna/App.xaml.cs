@@ -92,8 +92,17 @@ public partial class App : Application
         mainWindow.DataContext = viewModel;
         viewModel.Diagnostics = new DiagnosticsViewModel(_device, _playerHost, _settingsStore, _fileLog, WriteLog);
         viewModel.Settings = new SettingsViewModel(_playerHost, _settingsStore);
+        mainWindow.SetTrayMode(initialSettings.TrayMode);
+        viewModel.Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.TrayModeEnabled))
+                mainWindow.SetTrayMode(viewModel.Settings.TrayModeEnabled);
+        };
         viewModel.IsFullscreen = mainWindow.ToggleFullscreen();
-        mainWindow.Show();
+
+        // Tray mode: stay in the tray at startup; the window appears when a cast starts playing.
+        if (!initialSettings.TrayMode)
+            mainWindow.Show();
 
         viewModel.Start();
     }

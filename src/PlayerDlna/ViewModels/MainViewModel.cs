@@ -228,6 +228,18 @@ public partial class MainViewModel : ObservableObject
         _audioSaveWindow = null;
     }
 
+    // Called when the main window parks in the tray, so the dialog does not float on alone.
+    public void CloseAudioSaveWindow()
+    {
+        var window = _audioSaveWindow;
+        if (window is null)
+            return;
+
+        _audioSaveWindow = null;
+        window.Closed -= OnAudioSaveWindowClosed;
+        window.Close();
+    }
+
     [RelayCommand]
     private void StartAirPlay()
     {
