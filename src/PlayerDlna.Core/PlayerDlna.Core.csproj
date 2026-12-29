@@ -14,8 +14,4 @@
     <PackageReference Include="LibVLCSharp" Version="3.9.7.1" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="PlayerDlna.Tests" />
-  </ItemGroup>
-
 </Project>

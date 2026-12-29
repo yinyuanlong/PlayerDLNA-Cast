@@ -30,6 +30,6 @@ PlayerDlna release zips may include third-party runtime components so the app ca
 
 ## .NET Runtime
 
-- Component: .NET 8 Windows Desktop runtime files in self-contained releases
+- Component: .NET 10 Windows Desktop runtime files in self-contained releases
 - Project: https://dotnet.microsoft.com/
 - License: Microsoft .NET license terms apply.
