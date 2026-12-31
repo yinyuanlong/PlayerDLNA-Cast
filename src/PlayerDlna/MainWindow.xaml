@@ -413,13 +413,6 @@
                                             Height="30"
                                             Margin="12,0,0,0"
                                             Click="OnDiagnosticsClick"/>
-                                    <Button Style="{StaticResource DarkActionButtonStyle}"
-                                            Content="{x:Static local:UiText.SaveAudio}"
-                                            Width="104"
-                                            Height="30"
-                                            Margin="12,0,0,0"
-                                            Command="{Binding OpenSaveAudioCommand}"
-                                            ToolTip="{Binding SaveAudioStatus, Mode=OneWay}"/>
                                 </StackPanel>
 
                                 <StackPanel x:Name="WindowControlButtonsPanel"

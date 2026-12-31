@@ -23,7 +23,6 @@ public sealed class VlcPlayerHost : IDisposable
     private string? _currentUrl;
     private string? _currentMetaData;
     private string? _currentPlaybackUrl;
-    private bool _canSaveAudio;
     private PlaybackProfile _playbackProfile = PlaybackProfile.StableContinuous;
     private FfmpegRelaySession? _relaySession;
     private bool _hasLoggedSeekability;
@@ -58,7 +57,6 @@ public sealed class VlcPlayerHost : IDisposable
     public bool HasActiveVideo => Volatile.Read(ref _hasActiveVideo) == 1;
     public string? CurrentUrl => _currentUrl;
     public string? CurrentPlaybackUrl => _currentPlaybackUrl;
-    public bool CanSaveAudio => _canSaveAudio;
     public PlaybackProfile PlaybackProfile => _playbackProfile;
     public PlaybackDiagnosticsSnapshot LastDiagnostics => _lastDiagnostics;
     public PlaybackProgressSnapshot LastProgress => _lastProgress;
@@ -584,7 +582,6 @@ public sealed class VlcPlayerHost : IDisposable
         PublishProgress(0, 0, false, false);
 
         var decision = ClassifyPlaybackPath(sourceUrl, metaData);
-        _canSaveAudio = !decision.UseRelay;
         Log?.Invoke($"Playback path decision: {decision.Reason}");
 
         if (!decision.UseRelay)

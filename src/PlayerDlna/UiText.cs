@@ -22,23 +22,6 @@ internal static class UiText
     public static string OfficialSiteOpenFailed(string message) => UseSimplifiedChinese
         ? $"官网打开失败: {message}"
         : $"Could not open the website: {message}";
-    public static string SaveAudio => UseSimplifiedChinese ? "保存音频" : "Save Audio";
-    public static string SaveAudioTitle => UseSimplifiedChinese ? "保存音频" : "Save Audio";
-    public static string AudioFormat => UseSimplifiedChinese ? "音频格式" : "Audio format";
-    public static string SaveDirectory => UseSimplifiedChinese ? "保存位置" : "Save location";
-    public static string Browse => UseSimplifiedChinese ? "浏览" : "Browse";
-    public static string Save => UseSimplifiedChinese ? "保存" : "Save";
-    public static string Cancel => UseSimplifiedChinese ? "取消" : "Cancel";
-    public static string ReadyToSaveAudio => UseSimplifiedChinese
-        ? "准备保存音频。保存会直接读取媒体地址，若设备不支持同时读取，停止播放后再试。"
-        : "Ready to save audio. Saving reads the media URL directly; if the source cannot handle parallel reads, stop playback and try again.";
-    public static string AudioSaveUnavailable => UseSimplifiedChinese ? "识别到非直播媒体后可保存音频。" : "Audio can be saved after a non-live media item is detected.";
-    public static string AudioSaveBusy => UseSimplifiedChinese ? "正在保存音频..." : "Saving audio...";
-    public static string SelectAudioSaveDirectory => UseSimplifiedChinese ? "选择音频保存目录" : "Select audio save directory";
-    public static string AudioSaveStarting => UseSimplifiedChinese ? "正在启动 FFmpeg..." : "Starting FFmpeg...";
-    public static string AudioSaveFinalizing => UseSimplifiedChinese ? "正在完成保存..." : "Finalizing save...";
-    public static string AudioSaveCanceled => UseSimplifiedChinese ? "已取消保存。" : "Audio save canceled.";
-    public static string AudioSaveInvalidDirectory => UseSimplifiedChinese ? "请选择有效的保存目录。" : "Choose a valid save directory.";
     public static string Play => UseSimplifiedChinese ? "播放" : "Play";
     public static string Pause => UseSimplifiedChinese ? "暂停" : "Pause";
     public static string PlayShortcutHint => UseSimplifiedChinese ? "播放 (空格)" : "Play (Space)";
@@ -223,22 +206,6 @@ internal static class UiText
     public static string StartAirPlayFailed(string message) => UseSimplifiedChinese
         ? $"AirPlay 启动失败: {message}"
         : $"Start AirPlay failed: {message}";
-
-    public static string AudioSaveInProgress(double percent) => UseSimplifiedChinese
-        ? $"正在保存音频... {percent:F0}%"
-        : $"Saving audio... {percent:F0}%";
-
-    public static string AudioSaveCompleted(string outputPath) => UseSimplifiedChinese
-        ? $"保存完成: {outputPath}"
-        : $"Saved: {outputPath}";
-
-    public static string AudioSaveFailed(int exitCode) => UseSimplifiedChinese
-        ? $"保存失败，FFmpeg 退出码: {exitCode}"
-        : $"Save failed. FFmpeg exit code: {exitCode}";
-
-    public static string AudioSaveStartFailed(string message) => UseSimplifiedChinese
-        ? $"无法启动 FFmpeg: {message}"
-        : $"Could not start FFmpeg: {message}";
 
     public static string LocalizeAirPlayStatus(string status)
     {

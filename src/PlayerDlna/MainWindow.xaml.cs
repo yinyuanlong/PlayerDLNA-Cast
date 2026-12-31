@@ -335,8 +335,6 @@ public partial class MainWindow : Window
         var settings = _settingsWindow;
         _settingsWindow = null;
         settings?.Close();
-
-        (DataContext as MainViewModel)?.CloseAudioSaveWindow();
     }
 
     private void ExitFromTray()

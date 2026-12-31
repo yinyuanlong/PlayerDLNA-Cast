@@ -99,8 +99,6 @@ public sealed class PlayerDlnaSettings
 {
     public const int DefaultVolume = 80;
 
-    public string? LastAudioSaveDirectory { get; set; }
-
     public int Volume { get; set; } = DefaultVolume;
 
     public string PlaybackProfile { get; set; } = nameof(Playback.PlaybackProfile.StableContinuous);

@@ -16,11 +16,9 @@ public partial class MainViewModel : ObservableObject
     private readonly DmrDevice _device;
     private readonly VlcPlayerHost _playerHost;
     private readonly AirPlaySidecarService _airPlaySidecar;
-    private readonly AudioSaveService _audioSaveService;
     private readonly AppSettingsStore _settingsStore;
     private readonly Func<bool> _toggleFullscreen;
     private AirPlayActionKind _airPlayActionKind = AirPlayActionKind.None;
-    private AudioSaveWindow? _audioSaveWindow;
 
     [ObservableProperty] private string _deviceName = "";
     [ObservableProperty] private string _deviceStatus = UiText.NotStarted;
@@ -45,8 +43,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _airPlayArguments = "";
     [ObservableProperty] private string _airPlayActionFeedback = UiText.AirPlayControlsAvailable;
     [ObservableProperty] private bool _isAirPlayAvailable;
-    [ObservableProperty] private bool _canSaveAudio;
-    [ObservableProperty] private string _saveAudioStatus = UiText.AudioSaveUnavailable;
 
     private bool _isPlaybackSeekDragging;
     private bool _isPlaybackSeekPending;
@@ -67,14 +63,12 @@ public partial class MainViewModel : ObservableObject
         DmrDevice device,
         VlcPlayerHost playerHost,
         AirPlaySidecarService airPlaySidecar,
-        AudioSaveService audioSaveService,
         AppSettingsStore settingsStore,
         Func<bool> toggleFullscreen)
     {
         _device = device;
         _playerHost = playerHost;
         _airPlaySidecar = airPlaySidecar;
-        _audioSaveService = audioSaveService;
         _settingsStore = settingsStore;
         _settingsStore.SetLogger(OnLog);
         _toggleFullscreen = toggleFullscreen;
@@ -110,7 +104,6 @@ public partial class MainViewModel : ObservableObject
         // welcome hint below falls back to the DLNA-only wording.
         IsAirPlayAvailable = false;
         IsEmptyScreen = !_playerHost.HasActiveVideo;
-        UpdateCanSaveAudio();
     }
 
     public void Start()
@@ -188,58 +181,6 @@ public partial class MainViewModel : ObservableObject
         IsFullscreen = _toggleFullscreen();
     }
 
-    [RelayCommand(CanExecute = nameof(CanOpenSaveAudio))]
-    private void OpenSaveAudio()
-    {
-        if (string.IsNullOrWhiteSpace(_playerHost.CurrentUrl) || !CanSaveAudio)
-            return;
-
-        if (_audioSaveWindow is { IsVisible: true })
-        {
-            _audioSaveWindow.Activate();
-            return;
-        }
-
-        var settings = _settingsStore.Load();
-        var directory = !string.IsNullOrWhiteSpace(settings.LastAudioSaveDirectory) &&
-                        System.IO.Directory.Exists(settings.LastAudioSaveDirectory)
-            ? settings.LastAudioSaveDirectory
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-
-        _audioSaveWindow = new AudioSaveWindow(new AudioSaveWindowViewModel(
-            _audioSaveService,
-            _settingsStore,
-            _playerHost.CurrentUrl,
-            directory,
-            _playerHost.LastProgress.DurationMs))
-        {
-            Owner = Application.Current?.MainWindow
-        };
-
-        _audioSaveWindow.Closed += OnAudioSaveWindowClosed;
-        _audioSaveWindow.Show();
-    }
-
-    private void OnAudioSaveWindowClosed(object? sender, EventArgs e)
-    {
-        if (_audioSaveWindow is not null)
-            _audioSaveWindow.Closed -= OnAudioSaveWindowClosed;
-
-        _audioSaveWindow = null;
-    }
-
-    // Called when the main window parks in the tray, so the dialog does not float on alone.
-    public void CloseAudioSaveWindow()
-    {
-        var window = _audioSaveWindow;
-        if (window is null)
-            return;
-
-        _audioSaveWindow = null;
-        window.Closed -= OnAudioSaveWindowClosed;
-        window.Close();
-    }
-
     [RelayCommand]
     private void StartAirPlay()
     {
@@ -280,15 +221,12 @@ public partial class MainViewModel : ObservableObject
             CurrentUri = uri;
             MetaData = meta;
             DeviceStatus = UiText.StreamUrlReceived;
-            CanSaveAudio = false;
-            SaveAudioStatus = UiText.AudioSaveUnavailable;
             ResetShortcutSeekState();
         });
 
         try
         {
             _playerHost.Play(uri, meta);
-            Application.Current?.Dispatcher.Invoke(UpdateCanSaveAudio);
         }
         catch (Exception ex)
         {
@@ -370,21 +308,7 @@ public partial class MainViewModel : ObservableObject
 
             if (!_isPlaybackSeekDragging && !_isShortcutSeeking && !_isShortcutSeekWorkerRunning)
                 PlaybackPositionMs = Math.Min(Math.Max(snapshot.PositionMs, 0), PlaybackDurationMs);
-
-            UpdateCanSaveAudio();
         });
-    }
-
-    private bool CanOpenSaveAudio()
-    {
-        return CanSaveAudio;
-    }
-
-    private void UpdateCanSaveAudio()
-    {
-        CanSaveAudio = _playerHost.CanSaveAudio && !string.IsNullOrWhiteSpace(_playerHost.CurrentUrl);
-        SaveAudioStatus = CanSaveAudio ? UiText.ReadyToSaveAudio : UiText.AudioSaveUnavailable;
-        OpenSaveAudioCommand.NotifyCanExecuteChanged();
     }
 
     private void HandleAirPlayStatusChanged(string status)

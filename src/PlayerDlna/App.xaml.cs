@@ -15,7 +15,6 @@ public partial class App : Application
     private DmrDevice? _device;
     private VlcPlayerHost? _playerHost;
     private AirPlaySidecarService? _airPlaySidecar;
-    private AudioSaveService? _audioSaveService;
     private AppSettingsStore? _settingsStore;
     private FileLog? _fileLog;
     private SingleInstanceGuard? _singleInstance;
@@ -49,7 +48,6 @@ public partial class App : Application
         _playerHost.UpdatePlaybackProfile(AppSettingsStore.ParsePlaybackProfile(initialSettings.PlaybackProfile));
         _ = _playerHost.InitializeAsync();
         _airPlaySidecar = new AirPlaySidecarService();
-        _audioSaveService = new AudioSaveService(WriteLog);
 
         if (_fileLog is not null)
         {
@@ -86,7 +84,6 @@ public partial class App : Application
             _device,
             _playerHost,
             _airPlaySidecar,
-            _audioSaveService,
             _settingsStore,
             mainWindow.ToggleFullscreen);
 
