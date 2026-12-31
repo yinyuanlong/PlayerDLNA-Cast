@@ -35,6 +35,10 @@ public sealed class VlcPlayerHost : IDisposable
     private bool _stoppedAfterEnd;
     private int _playbackOperationVersion;
     private int _hasActiveVideo;
+    // The welcome overlay must stay up until the first frame is really on screen: collapsing it at
+    // the Playing/Vout events still leaves a white gap (the video HWND is unpainted until then).
+    private volatile bool _videoPendingFirstFrame;
+    private System.Threading.Timer? _firstFrameFallback;
     private bool _pauseWhenPlaying;
     private int _lastBufferingStep = -1;
     private long? _pendingSeekTargetMs;
@@ -101,18 +105,24 @@ public sealed class VlcPlayerHost : IDisposable
             Volume = _volume
         };
 
-        mediaPlayer.Vout += (_, e) => UpdateHasActiveVideo(e.Count > 0);
+        mediaPlayer.Vout += (_, e) =>
+        {
+            if (e.Count > 0)
+                MarkVideoPending();
+            else
+                MarkVideoInactive();
+        };
         mediaPlayer.EncounteredError += (_, _) =>
         {
             Log?.Invoke("VLC playback error");
-            UpdateHasActiveVideo(false);
+            MarkVideoInactive();
             PublishPlaybackState(PlayerPlaybackState.Error);
             ResetDiagnostics();
         };
         mediaPlayer.Opening += (_, _) =>
         {
             Log?.Invoke("VLC opening stream");
-            UpdateHasActiveVideo(false);
+            MarkVideoInactive();
             PublishPlaybackState(PlayerPlaybackState.Opening);
             ResetDiagnostics();
         };
@@ -139,6 +149,11 @@ public sealed class VlcPlayerHost : IDisposable
             if (_playbackState is PlayerPlaybackState.Ended or PlayerPlaybackState.Stopped or PlayerPlaybackState.Idle)
                 return;
 
+            // The clock only ticks once frames are flowing, so this is the "first frame is on
+            // screen" signal that retires the welcome overlay.
+            if (_videoPendingFirstFrame)
+                ConfirmVideoActive();
+
             PublishProgress(e.Time, mediaPlayer.Length, mediaPlayer.IsSeekable, mediaPlayer.CanPause);
         };
         mediaPlayer.LengthChanged += (_, e) =>
@@ -149,7 +164,7 @@ public sealed class VlcPlayerHost : IDisposable
         {
             mediaPlayer.Volume = _volume;
             if (mediaPlayer.VideoTrackCount > 0 || mediaPlayer.VoutCount > 0)
-                UpdateHasActiveVideo(true);
+                MarkVideoPending();
 
             Log?.Invoke("VLC playback started");
             PublishPlaybackState(PlayerPlaybackState.Playing);
@@ -177,7 +192,7 @@ public sealed class VlcPlayerHost : IDisposable
         };
         mediaPlayer.Stopped += (_, _) =>
         {
-            UpdateHasActiveVideo(false);
+            MarkVideoInactive();
             if (_stopAfterEndInProgress)
             {
                 _stopAfterEndInProgress = false;
@@ -198,7 +213,7 @@ public sealed class VlcPlayerHost : IDisposable
         mediaPlayer.EndReached += (_, _) =>
         {
             Log?.Invoke("VLC playback ended");
-            UpdateHasActiveVideo(false);
+            MarkVideoInactive();
             PublishPlaybackState(PlayerPlaybackState.Ended);
             PublishProgress(mediaPlayer.Length, mediaPlayer.Length, mediaPlayer.IsSeekable, mediaPlayer.CanPause);
             StopDiagnostics();
@@ -256,7 +271,7 @@ public sealed class VlcPlayerHost : IDisposable
             Log?.Invoke($"VLC source URL: {url}");
             Log?.Invoke($"VLC playback URL: {playbackUrl}");
             Log?.Invoke($"VLC playback profile: {_playbackProfile}");
-            UpdateHasActiveVideo(false);
+            MarkVideoInactive();
 
             // Announce the transition now instead of waiting for VLC's Opening event, so a
             // controller polling right after SetAVTransportURI never sees the previous item.
@@ -400,7 +415,7 @@ public sealed class VlcPlayerHost : IDisposable
         _stoppedAfterEnd = false;
         _pauseWhenPlaying = false;
         _pendingSeekTargetMs = null;
-        UpdateHasActiveVideo(false);
+        MarkVideoInactive();
         Volatile.Read(ref _mediaPlayer)?.Stop();
         StopRelay();
 
@@ -523,6 +538,8 @@ public sealed class VlcPlayerHost : IDisposable
 
         StopDiagnostics();
         _diagnosticsTimer.Dispose();
+        _firstFrameFallback?.Dispose();
+        _firstFrameFallback = null;
         Volatile.Read(ref _mediaPlayer)?.Dispose();
         _libVlc?.Dispose();
     }
@@ -667,6 +684,60 @@ public sealed class VlcPlayerHost : IDisposable
             return;
 
         VideoActiveChanged?.Invoke(hasActiveVideo);
+    }
+
+    // A cast with video has started, but the first frame is not on screen yet: keep the welcome
+    // overlay up and start the fallback clock. VLC's Playing and Vout events fire before the
+    // first frame is composited, so confirming on them alone leaves a white gap.
+    private void MarkVideoPending()
+    {
+        _videoPendingFirstFrame = true;
+        _firstFrameFallback ??= new System.Threading.Timer(OnFirstFrameFallback, null, Timeout.Infinite, Timeout.Infinite);
+        try
+        {
+            // Streams that never reach the first clock tick must not keep the overlay forever.
+            _firstFrameFallback.Change(2000, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void ConfirmVideoActive()
+    {
+        _videoPendingFirstFrame = false;
+        try
+        {
+            _firstFrameFallback?.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        UpdateHasActiveVideo(true);
+    }
+
+    private void OnFirstFrameFallback(object? state)
+    {
+        if (!_videoPendingFirstFrame)
+            return;
+
+        Log?.Invoke("No first-frame clock tick within 2s, showing video anyway");
+        ConfirmVideoActive();
+    }
+
+    private void MarkVideoInactive()
+    {
+        _videoPendingFirstFrame = false;
+        try
+        {
+            _firstFrameFallback?.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        UpdateHasActiveVideo(false);
     }
 
     private void ReplayAfterStoppedIfNeeded()

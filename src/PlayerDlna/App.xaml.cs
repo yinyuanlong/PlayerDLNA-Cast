@@ -81,6 +81,7 @@ public partial class App : Application
 
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
+        mainWindow.Log = WriteLog;
         var viewModel = new MainViewModel(
             _device,
             _playerHost,

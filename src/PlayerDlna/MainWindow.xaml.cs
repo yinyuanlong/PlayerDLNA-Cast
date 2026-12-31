@@ -52,6 +52,8 @@ public partial class MainWindow : Window
     private Window? _vlcOverlayWindow;
     private bool _vlcOverlayHidden;
     private IntPtr _videoHostBrush;
+    // Wired to the file log by App, so the native-side diagnostics below reach the log file.
+    internal Action<string>? Log { get; set; }
     private HwndSource? _mainSource;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
@@ -493,9 +495,15 @@ public partial class MainWindow : Window
     {
         // The internal VideoHwndHost derives from the public HwndHost, so the child HWND is
         // reachable without reflection on the internal type.
-        if (FindDescendant<System.Windows.Interop.HwndHost>(VideoSurface) is not { } host ||
-            host.Handle == IntPtr.Zero)
+        if (FindDescendant<System.Windows.Interop.HwndHost>(VideoSurface) is not { } host)
         {
+            Log?.Invoke("video host blackout: no HwndHost in the visual tree yet");
+            return false;
+        }
+
+        if (host.Handle == IntPtr.Zero)
+        {
+            Log?.Invoke("video host blackout: HwndHost found but its HWND does not exist yet");
             return false;
         }
 
@@ -503,11 +511,15 @@ public partial class MainWindow : Window
         {
             _videoHostBrush = CreateSolidBrush(0x000000); // COLORREF is 0x00BBGGRR
             if (_videoHostBrush == IntPtr.Zero)
+            {
+                Log?.Invoke("video host blackout: CreateSolidBrush failed");
                 return false;
+            }
         }
 
-        SetClassLongPtr(host.Handle, GclpHBkground, _videoHostBrush);
+        var previous = SetClassLongPtr(host.Handle, GclpHBkground, _videoHostBrush);
         InvalidateRect(host.Handle, IntPtr.Zero, erase: true);
+        Log?.Invoke($"video host blackout: hwnd=0x{host.Handle.ToInt64():X} brush applied (previous class brush: 0x{previous.ToInt64():X})");
         return true;
     }
 
