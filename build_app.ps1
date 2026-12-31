@@ -1,0 +1,1 @@
+dotnet publish .\src\PlayerDlna\PlayerDlna.csproj -c Release -r win-x64 --no-self-contained -p:VlcWindowsX86Enabled=false -p:VlcWindowsArm64Enabled=false -p:DebugType=none -o D:\Apps\PlayerDlna
