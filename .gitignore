@@ -14,8 +14,6 @@ obj/
 /third_party/ffmpeg/*
 !/third_party/ffmpeg/README.md
 !/third_party/ffmpeg/.gitkeep
-/tools/*
-!/tools/ControllerSim/
 
 .codex_tmp/
 

@@ -100,8 +100,6 @@ src\PlayerDlna\bin\Debug\net10.0-windows\PlayerDlna.exe
 ├── src/
 │   ├── PlayerDlna/          # WPF 桌面端界面与交互层
 │   └── PlayerDlna.Core/     # DLNA 协议栈、SSDP、LibVLC/FFmpeg 播放核心
-├── tools/
-│   └── ControllerSim/       # 虚拟 DLNA 控制器（开发回归测试工具，未纳入解决方案）
 ├── scripts/
 │   └── Publish-Green.ps1    # 绿色便携版打包脚本
 ├── docs/
