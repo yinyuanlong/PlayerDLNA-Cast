@@ -188,6 +188,9 @@ public partial class MainWindow : Window
             _vlcOverlayHidden = false;
             GetVlcOverlayWindow()?.Show();
         }
+
+        // A host control recreated while hidden is back to its light default.
+        EnsureVideoHostIsBlack();
     }
 
     // Tray mode: the close button parks the app in the tray and the window only exists while
@@ -459,7 +462,11 @@ public partial class MainWindow : Window
 
     // While VLC swaps its video output between two casts, the WinForms control hosting it repaints
     // with its default light background - the white flash. Paint that control black.
-    private void OnVideoSurfaceLoaded(object sender, RoutedEventArgs e)
+    private void OnVideoSurfaceLoaded(object sender, RoutedEventArgs e) => EnsureVideoHostIsBlack();
+
+    // The host control is recreated when the window comes back from the tray, so this runs again
+    // on every restore instead of only once at startup.
+    private void EnsureVideoHostIsBlack()
     {
         if (TryBlackOutVideoHost())
             return;
