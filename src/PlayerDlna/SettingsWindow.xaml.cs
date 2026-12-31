@@ -12,6 +12,11 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+
+        // Avoid the white flash: the window stays fully transparent until its first frame has
+        // actually been rendered, then appears.
+        Opacity = 0;
+        ContentRendered += (_, _) => Opacity = 1;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
