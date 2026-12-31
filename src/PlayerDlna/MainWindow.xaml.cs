@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private bool _allowRealClose;
     private Window? _vlcOverlayWindow;
     private bool _vlcOverlayHidden;
+    private IntPtr _videoHostBrush;
     private HwndSource? _mainSource;
     private HwndSource? _overlaySource;
     private Storyboard? _idleAnimation;
@@ -460,11 +461,16 @@ public partial class MainWindow : Window
         ShortcutOsdPanel.Visibility = Visibility.Collapsed;
     }
 
-    // While VLC swaps its video output between two casts, the WinForms control hosting it repaints
-    // with its default light background - the white flash. Paint that control black.
+    // VLC paints into a bare Win32 "static" child window that LibVLCSharp creates below the WPF
+    // overlay (an HwndHost: WPF can never draw on top of it, the airspace rule - so the VideoView's
+    // own Background never shows). Between two casts, from Opening until the first frame, VLC
+    // paints nothing there. The system "static" class has no background brush, so nothing erases
+    // the area either and the window shows its default light colour: the white gap.
+    // Giving the class a black brush makes Windows erase that gap in black instead.
+    // ("static" is shared per process; this app creates no other window of that class.)
     private void OnVideoSurfaceLoaded(object sender, RoutedEventArgs e) => EnsureVideoHostIsBlack();
 
-    // The host control is recreated when the window comes back from the tray, so this runs again
+    // The child window is recreated when the window comes back from the tray, so this runs again
     // on every restore instead of only once at startup.
     private void EnsureVideoHostIsBlack()
     {
@@ -485,14 +491,24 @@ public partial class MainWindow : Window
 
     private bool TryBlackOutVideoHost()
     {
-        if (FindDescendant<System.Windows.Forms.Integration.WindowsFormsHost>(VideoSurface) is { } host &&
-            host.Child is System.Windows.Forms.Control control)
+        // The internal VideoHwndHost derives from the public HwndHost, so the child HWND is
+        // reachable without reflection on the internal type.
+        if (FindDescendant<System.Windows.Interop.HwndHost>(VideoSurface) is not { } host ||
+            host.Handle == IntPtr.Zero)
         {
-            control.BackColor = System.Drawing.Color.Black;
-            return true;
+            return false;
         }
 
-        return false;
+        if (_videoHostBrush == IntPtr.Zero)
+        {
+            _videoHostBrush = CreateSolidBrush(0x000000); // COLORREF is 0x00BBGGRR
+            if (_videoHostBrush == IntPtr.Zero)
+                return false;
+        }
+
+        SetClassLongPtr(host.Handle, GclpHBkground, _videoHostBrush);
+        InvalidateRect(host.Handle, IntPtr.Zero, erase: true);
+        return true;
     }
 
     // The product page ships next to the exe as website\index.html (linked in the project file).
@@ -998,6 +1014,12 @@ public partial class MainWindow : Window
             _idleAnimation?.Stop(EmptyScreenBackdrop);
         DisposeTrayIcon();
 
+        if (_videoHostBrush != IntPtr.Zero)
+        {
+            DeleteObject(_videoHostBrush);
+            _videoHostBrush = IntPtr.Zero;
+        }
+
         var diagnostics = _diagnosticsWindow;
         _diagnosticsWindow = null;
         diagnostics?.Close();
@@ -1055,4 +1077,19 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    // GCLP_HBRBACKGROUND: replaces the brush Windows uses to erase a window before it is painted.
+    private const int GclpHBkground = -10;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetClassLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateSolidBrush(int color);
+
+    [DllImport("user32.dll")]
+    private static extern bool InvalidateRect(IntPtr hWnd, IntPtr rect, bool erase);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
 }
