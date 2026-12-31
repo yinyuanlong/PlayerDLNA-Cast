@@ -545,6 +545,19 @@ public partial class MainWindow : Window
         _isIdleAnimationRunning = shouldAnimate;
     }
 
+    // The overlay's content is hosted in a separate LibVLCSharp window. When that window is
+    // recreated (tray restore, fullscreen toggles) the animated elements are detached while the
+    // storyboard keeps running against nothing, and the flag above then blocks a fresh Begin.
+    // Starting over whenever the overlay is back in a visual tree fixes that.
+    private void EnsureIdleAnimationAttached()
+    {
+        if (!_isIdleAnimationRunning || _idleAnimation is null)
+            return;
+
+        _idleAnimation.Stop(EmptyScreenBackdrop);
+        _idleAnimation.Begin(EmptyScreenBackdrop, isControllable: true);
+    }
+
     private Storyboard CreateIdleAnimation()
     {
         var storyboard = new Storyboard();
@@ -597,6 +610,8 @@ public partial class MainWindow : Window
             _overlaySource = source;
             source.AddHook(OnOverlayWindowMessage);
         }
+
+        EnsureIdleAnimationAttached();
     }
 
     private IntPtr OnOverlayWindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
