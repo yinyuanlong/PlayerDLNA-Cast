@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>轻映 PlayerDlna — Windows 轻量级 DLNA / AirPlay 无线投屏接收器</title>
+  <title>轻映 PlayerDlna — Windows 轻量级 DLNA 无线投屏接收器</title>
   <meta name="description" content="轻映 (PlayerDlna) 是一款基于 WPF 与 LibVLC 打造的 Windows 桌面端无线投屏接收器，支持 DLNA 投屏、启动即全屏、悬浮控制栏、断网自动恢复与快进快退快捷键。" />
   <style>
     :root {
@@ -878,7 +878,7 @@
         </h1>
 
         <p class="hero-desc">
-          专为 Windows 打造的轻量级 DLNA / AirPlay 桌面投屏接收器。内置 LibVLC 与 FFmpeg 双引擎，启动即沉浸全屏，断网自动恢复，让手机、平板视频 App 一键大屏畅看。
+          专为 Windows 打造的轻量级 DLNA 桌面投屏接收器。内置 LibVLC 与 FFmpeg 双引擎，启动即沉浸全屏，断网自动恢复，让手机、平板视频 App 一键大屏畅看。
         </p>
 
         <div class="hero-cta">
@@ -927,7 +927,7 @@
                 <span class="status-dot"></span>
                 <span>等待连接</span>
                 <span style="color:#5e6673;">·</span>
-                <span style="color:#8f99a8;">支持 DLNA / AirPlay 无线投屏</span>
+                <span style="color:#8f99a8;">支持 DLNA 无线投屏</span>
               </div>
               <div style="font-size:12px;color:#6c7582;margin-top:18px;padding:0 16px;">
                 快捷键: 空格 播放/暂停 · ←/→ 快退/快进 10 秒(可长按) · ↑/↓ 音量 ±5%
@@ -941,7 +941,6 @@
                   <div class="bar-left">
                     <span><strong style="color:#f2f4f8;">设备:</strong> <span style="color:#a4b0c2;">DESKTOP-ABC123</span></span>
                     <span><strong style="color:#f2f4f8;">状态:</strong> <span style="color:#66bb6a;">播放中</span></span>
-                    <span><strong style="color:#f2f4f8;">AirPlay:</strong> <span style="color:#7ab8ff;">运行中</span></span>
                   </div>
                   <div class="bar-right">
                     <span class="mini-btn">官网</span>
@@ -1183,10 +1182,6 @@
           <details>
             <summary>「稳定优先」和「快速起播」两种模式有什么区别？</summary>
             <p>「稳定优先」会分配 5–8 秒缓冲，适合高码率影片或弱网环境以减少卡顿；「快速起播」将缓冲降至 1 秒，能明显缩短点击投屏后的等待时间。在顶部「设置」中切换后，会在下一次投屏时生效。</p>
-          </details>
-          <details>
-            <summary>AirPlay 隔空播放为什么提示需要 Bonjour？</summary>
-            <p>完整便携包通过内置 UxPlay 辅助组件支持 iPhone / Mac 隔空播放，而苹果设备发现服务依赖系统上的 Bonjour/mDNS 服务；精简版则专注于 DLNA 投屏并自动隐藏 AirPlay 相关提示。</p>
           </details>
           <details>
             <summary>日志和设置文件保存在哪里？</summary>

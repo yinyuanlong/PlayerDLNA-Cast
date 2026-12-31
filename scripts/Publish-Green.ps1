@@ -5,13 +5,10 @@ param(
     [string]$RuntimeIdentifier = 'win-x64',
     [string]$OutputRoot = (Join-Path $PSScriptRoot '..\artifacts'),
     [string]$FfmpegPath = '',
-    [string]$UxPlayPath = '',
     [string]$FfmpegLicensePath = '',
-    [string]$UxPlayLicensePath = '',
     [switch]$AllowMissingSidecars,
     [switch]$AllowMissingThirdPartyLicenses,
     [switch]$SlimSidecars,
-    [switch]$NoAirPlaySidecar,
     [switch]$KeepStaging
 )
 
@@ -276,26 +273,8 @@ $ffmpeg = Resolve-FfmpegExecutable `
     -CandidatePaths $ffmpegCandidatePaths `
     -CommandName 'ffmpeg'
 
-$uxplay = if ($NoAirPlaySidecar) {
-    $null
-}
-else {
-    Resolve-Executable `
-        -ExplicitPath $UxPlayPath `
-        -EnvironmentVariable 'PLAYERDLNA_UXPLAY_PATH' `
-        -CandidatePaths @(
-            (Join-Path $repoRoot 'third_party\uxplay\uxplay-windows.exe'),
-            (Join-Path $repoRoot 'tools\uxplay\uxplay-windows.exe')
-        ) `
-        -CommandName ''
-}
-
 if ($null -eq $ffmpeg -and -not $AllowMissingSidecars) {
     throw "Missing ffmpeg.exe. Pass -FfmpegPath, set PLAYERDLNA_FFMPEG_PATH, or place it under third_party\ffmpeg-static or third_party\ffmpeg."
-}
-
-if ($null -eq $uxplay -and -not $AllowMissingSidecars -and -not $NoAirPlaySidecar) {
-    throw "Missing uxplay-windows.exe. Pass -UxPlayPath, set PLAYERDLNA_UXPLAY_PATH, or place it under third_party\uxplay."
 }
 
 if ($null -ne $ffmpeg) {
@@ -328,26 +307,6 @@ else {
     Write-Warning 'Skipping FFmpeg sidecar because -AllowMissingSidecars was passed.'
 }
 
-if ($NoAirPlaySidecar) {
-    Write-Host 'Skipping UxPlay sidecar because -NoAirPlaySidecar was passed.'
-}
-elseif ($null -ne $uxplay) {
-    $uxplayTargetDir = Join-Path $publishDir 'tools\uxplay'
-    New-Item -ItemType Directory -Path $uxplayTargetDir -Force | Out-Null
-    if ($SlimSidecars) {
-        Copy-Item -LiteralPath $uxplay -Destination (Join-Path $uxplayTargetDir 'uxplay-windows.exe') -Force
-        Write-Host "Bundled UxPlay executable: $uxplay"
-    }
-    else {
-        $uxplaySourceDir = Split-Path -Parent $uxplay
-        Copy-DirectoryContents -SourceDirectory $uxplaySourceDir -DestinationDirectory $uxplayTargetDir
-        Write-Host "Bundled UxPlay runtime: $uxplaySourceDir"
-    }
-}
-else {
-    Write-Warning 'Skipping UxPlay sidecar because -AllowMissingSidecars was passed.'
-}
-
 $licensesDir = Join-Path $publishDir 'licenses'
 New-Item -ItemType Directory -Path $licensesDir -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $licensesDir 'PlayerDlna-LICENSE.txt') -Force
@@ -358,7 +317,6 @@ Copy-LicenseIfPresent -SourcePath (Join-Path $vlcPackageRoot 'LICENSE') -Destina
 Copy-LicenseIfPresent -SourcePath (Join-Path $vlcPackageRoot 'COPYING') -DestinationPath (Join-Path $licensesDir 'VideoLAN.LibVLC.Windows-COPYING.txt')
 
 $ffmpegExeDir = if ($null -ne $ffmpeg) { Split-Path -Parent $ffmpeg } else { $null }
-$uxplayExeDir = if ($null -ne $uxplay) { Split-Path -Parent $uxplay } else { $null }
 $ffmpegLicenseCandidates = @(
     (Join-Path $repoRoot 'third_party\ffmpeg-static\LICENSE.txt'),
     (Join-Path $repoRoot 'third_party\ffmpeg\LICENSE.txt'),
@@ -370,27 +328,12 @@ if ($null -ne $ffmpegExeDir) {
     $ffmpegLicenseCandidates += (Join-Path (Split-Path -Parent $ffmpegExeDir) 'LICENSE.txt')
 }
 
-$uxplayLicenseCandidates = @(
-    (Join-Path $repoRoot 'third_party\uxplay\LICENSE'),
-    (Join-Path $repoRoot 'third_party\uxplay\COPYING')
-)
-if ($null -ne $uxplayExeDir) {
-    $uxplayLicenseCandidates += (Join-Path $uxplayExeDir 'LICENSE.rtf')
-}
-
 $ffmpegLicense = Resolve-File `
     -ExplicitPath $FfmpegLicensePath `
     -CandidatePaths $ffmpegLicenseCandidates
-$uxplayLicense = Resolve-File `
-    -ExplicitPath $UxPlayLicensePath `
-    -CandidatePaths $uxplayLicenseCandidates
 
 if ($null -eq $ffmpegLicense -and -not $AllowMissingThirdPartyLicenses) {
     throw "Missing FFmpeg license file. Pass -FfmpegLicensePath or use -AllowMissingThirdPartyLicenses for a local-only package."
-}
-
-if ($null -eq $uxplayLicense -and -not $AllowMissingThirdPartyLicenses -and -not $NoAirPlaySidecar) {
-    throw "Missing UxPlay license file. Pass -UxPlayLicensePath or use -AllowMissingThirdPartyLicenses for a local-only package."
 }
 
 if ($null -ne $ffmpegLicense) {
@@ -400,22 +343,7 @@ else {
     Write-Warning 'FFmpeg license was not bundled.'
 }
 
-if ($NoAirPlaySidecar) {
-    Write-Host 'Skipping UxPlay license because AirPlay sidecar is not bundled.'
-}
-elseif ($null -ne $uxplayLicense) {
-    Copy-Item -LiteralPath $uxplayLicense -Destination (Join-Path $licensesDir 'UxPlay-LICENSE.txt') -Force
-}
-else {
-    Write-Warning 'UxPlay license was not bundled.'
-}
-
-$runtimeDescription = if ($NoAirPlaySidecar) {
-    'x64 LibVLC, FFmpeg, and the .NET Desktop runtime files needed by the app'
-}
-else {
-    'x64 LibVLC, FFmpeg, UxPlay, and the .NET Desktop runtime files needed by the app'
-}
+$runtimeDescription = 'x64 LibVLC, FFmpeg, and the .NET Desktop runtime files needed by the app'
 
 @"
 PlayerDlna portable release

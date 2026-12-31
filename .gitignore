@@ -14,10 +14,6 @@ obj/
 /third_party/ffmpeg/*
 !/third_party/ffmpeg/README.md
 !/third_party/ffmpeg/.gitkeep
-!/third_party/uxplay/
-/third_party/uxplay/*
-!/third_party/uxplay/README.md
-!/third_party/uxplay/.gitkeep
 /tools/*
 !/tools/ControllerSim/
 

@@ -16,11 +16,6 @@ third_party/
   ffmpeg-static/
     ffmpeg.exe
     LICENSE.txt
-  uxplay/
-    uxplay-windows.exe
-    LICENSE or LICENSE.rtf
-    *.dll
-    plugin folders such as platforms/, imageformats/, tls/
 ```
 
 `dotnet build` copies these files into the app output under `tools/` when they
@@ -32,5 +27,3 @@ Current default split:
 - `third_party/ffmpeg-static/` is used by normal local builds.
 - `third_party/ffmpeg/` is preferred by release packaging to restore the shared
   FFmpeg runtime shape.
-- `third_party/uxplay/` is copied as a complete runtime directory for both local
-  builds and release packaging.

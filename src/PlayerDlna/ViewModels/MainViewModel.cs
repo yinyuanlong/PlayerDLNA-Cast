@@ -3,11 +3,9 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
-using PlayerDlna.AirPlay;
 using PlayerDlna.Dlna;
 using PlayerDlna.Playback;
 using Application = System.Windows.Application;
-using MessageBox = System.Windows.MessageBox;
 
 namespace PlayerDlna.ViewModels;
 
@@ -15,10 +13,8 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly DmrDevice _device;
     private readonly VlcPlayerHost _playerHost;
-    private readonly AirPlaySidecarService _airPlaySidecar;
     private readonly AppSettingsStore _settingsStore;
     private readonly Func<bool> _toggleFullscreen;
-    private AirPlayActionKind _airPlayActionKind = AirPlayActionKind.None;
 
     [ObservableProperty] private string _deviceName = "";
     [ObservableProperty] private string _deviceStatus = UiText.NotStarted;
@@ -37,12 +33,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isPlayerPlaying;
     [ObservableProperty] private double _volume;
     [ObservableProperty] private string _volumeText = "50%";
-    [ObservableProperty] private string _airPlayStatus = UiText.NotStarted;
-    [ObservableProperty] private string _airPlayName = "";
-    [ObservableProperty] private string _airPlayExecutablePath = "";
-    [ObservableProperty] private string _airPlayArguments = "";
-    [ObservableProperty] private string _airPlayActionFeedback = UiText.AirPlayControlsAvailable;
-    [ObservableProperty] private bool _isAirPlayAvailable;
 
     private bool _isPlaybackSeekDragging;
     private bool _isPlaybackSeekPending;
@@ -53,7 +43,6 @@ public partial class MainViewModel : ObservableObject
     private readonly object _shortcutSeekLock = new();
     private long? _queuedShortcutSeekTargetMs;
     private bool _isShortcutSeekWorkerRunning;
-    private bool _bonjourPromptAccepted;
 
     // Built by App on startup; the 诊断 and 设置 buttons open them. Plain properties: passed through only.
     public DiagnosticsViewModel? Diagnostics { get; set; }
@@ -62,13 +51,11 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel(
         DmrDevice device,
         VlcPlayerHost playerHost,
-        AirPlaySidecarService airPlaySidecar,
         AppSettingsStore settingsStore,
         Func<bool> toggleFullscreen)
     {
         _device = device;
         _playerHost = playerHost;
-        _airPlaySidecar = airPlaySidecar;
         _settingsStore = settingsStore;
         _settingsStore.SetLogger(OnLog);
         _toggleFullscreen = toggleFullscreen;
@@ -82,8 +69,6 @@ public partial class MainViewModel : ObservableObject
         _playerHost.ProgressUpdated += OnProgressUpdated;
         _playerHost.VolumeChanged += OnVolumeChangedFromPlayer;
         _playerHost.VideoActiveChanged += OnVideoActiveChanged;
-        _airPlaySidecar.Log += OnLog;
-        _airPlaySidecar.StatusChanged += HandleAirPlayStatusChanged;
 
         DeviceName = _device.FriendlyName;
         MediaPlayer = _playerHost.MediaPlayer;
@@ -94,15 +79,6 @@ public partial class MainViewModel : ObservableObject
         CanSeek = _playerHost.LastProgress.IsSeekable && _playerHost.LastProgress.DurationMs > 0;
         Volume = _playerHost.Volume;
         VolumeText = $"{Volume}%";
-        AirPlayStatus = UiText.LocalizeAirPlayStatus(_airPlaySidecar.Status);
-        AirPlayName = _airPlaySidecar.FriendlyName;
-        AirPlayExecutablePath = _airPlaySidecar.ExecutablePath ?? UiText.NotFound;
-        AirPlayArguments = _airPlaySidecar.ExtraArguments.Count == 0
-            ? "-n " + _airPlaySidecar.FriendlyName
-            : "-n " + _airPlaySidecar.FriendlyName + " " + string.Join(' ', _airPlaySidecar.ExtraArguments);
-        // AirPlay is off by default and never started, so the UI never advertises it either; the
-        // welcome hint below falls back to the DLNA-only wording.
-        IsAirPlayAvailable = false;
         IsEmptyScreen = !_playerHost.HasActiveVideo;
     }
 
@@ -139,8 +115,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    // AirPlay stays off by default: only the DLNA renderer starts with the app. To bring it back,
-    // run StartAirPlaySidecar() next to the device start (it still prompts about Bonjour).
+    // Only the DLNA renderer starts with the app.
     private async Task StartNetworkServicesAsync()
     {
         await Task.Run(() =>
@@ -179,23 +154,6 @@ public partial class MainViewModel : ObservableObject
     private void ToggleFullscreen()
     {
         IsFullscreen = _toggleFullscreen();
-    }
-
-    [RelayCommand]
-    private void StartAirPlay()
-    {
-        _airPlayActionKind = AirPlayActionKind.Start;
-        AirPlayActionFeedback = UiText.StartAirPlayRequested;
-        StartAirPlaySidecar(updateActionFeedback: true);
-    }
-
-    [RelayCommand]
-    private void StopAirPlay()
-    {
-        _airPlayActionKind = AirPlayActionKind.Stop;
-        AirPlayActionFeedback = UiText.StopAirPlayRequested;
-        _airPlaySidecar.Stop();
-        AirPlayActionFeedback = UiText.StopAirPlayRequestedWithStatus(AirPlayStatus);
     }
 
     partial void OnVolumeChanged(double value)
@@ -308,18 +266,6 @@ public partial class MainViewModel : ObservableObject
 
             if (!_isPlaybackSeekDragging && !_isShortcutSeeking && !_isShortcutSeekWorkerRunning)
                 PlaybackPositionMs = Math.Min(Math.Max(snapshot.PositionMs, 0), PlaybackDurationMs);
-        });
-    }
-
-    private void HandleAirPlayStatusChanged(string status)
-    {
-        Application.Current?.Dispatcher.Invoke(() =>
-        {
-            AirPlayStatus = UiText.LocalizeAirPlayStatus(status);
-            if (_airPlayActionKind == AirPlayActionKind.Start)
-                AirPlayActionFeedback = UiText.StartAirPlayRequestedWithStatus(AirPlayStatus);
-            else if (_airPlayActionKind == AirPlayActionKind.Stop)
-                AirPlayActionFeedback = UiText.StopAirPlayRequestedWithStatus(AirPlayStatus);
         });
     }
 
@@ -543,76 +489,6 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    private void StartAirPlaySidecar(bool updateActionFeedback = false)
-    {
-        try
-        {
-            if (!_airPlaySidecar.IsAvailable)
-            {
-                Dispatch(() =>
-                {
-                    AirPlayStatus = UiText.Unavailable;
-                    if (updateActionFeedback)
-                        AirPlayActionFeedback = UiText.AirPlayUnavailable("complete uxplay runtime");
-                });
-                OnLog("AirPlay sidecar unavailable: complete UxPlay runtime was not found.");
-                return;
-            }
-
-            if (!EnsureBonjourServiceForAirPlay(updateActionFeedback))
-                return;
-
-            _airPlaySidecar.Start();
-            if (updateActionFeedback)
-            {
-                Dispatch(() =>
-                {
-                    AirPlayActionFeedback = _airPlaySidecar.IsAvailable
-                        ? UiText.StartAirPlayRequestedWithStatus(UiText.LocalizeAirPlayStatus(_airPlaySidecar.Status))
-                        : UiText.AirPlayUnavailable("uxplay-windows.exe");
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            Dispatch(() =>
-            {
-                AirPlayStatus = UiText.StartFailed;
-                if (updateActionFeedback)
-                    AirPlayActionFeedback = UiText.StartAirPlayFailed(ex.Message);
-            });
-            OnLog($"AirPlay start failed: {ex.Message}");
-        }
-    }
-
-    private bool EnsureBonjourServiceForAirPlay(bool updateActionFeedback)
-    {
-        if (_bonjourPromptAccepted || BonjourServiceStatus.GetState() == BonjourServiceState.Running)
-            return true;
-
-        var result = DispatchInvoke(() => MessageBox.Show(
-            Application.Current?.MainWindow,
-            UiText.BonjourServiceRequiredMessage,
-            UiText.BonjourServiceRequiredTitle,
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Information));
-
-        if (result == MessageBoxResult.Yes)
-        {
-            _bonjourPromptAccepted = true;
-            return true;
-        }
-
-        Dispatch(() =>
-        {
-            AirPlayStatus = UiText.BonjourServiceRequiredStatus;
-            if (updateActionFeedback)
-                AirPlayActionFeedback = UiText.BonjourServiceSkipped;
-        });
-        OnLog("AirPlay start skipped: Bonjour/mDNS service is required.");
-        return false;
-    }
-
     private static void Dispatch(Action action)
     {
         var dispatcher = Application.Current?.Dispatcher;
@@ -624,23 +500,6 @@ public partial class MainViewModel : ObservableObject
         else
             dispatcher.BeginInvoke(action);
     }
-
-    private static T? DispatchInvoke<T>(Func<T> func)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
-            return default;
-
-        return dispatcher.CheckAccess() ? func() : dispatcher.Invoke(func);
-    }
-
-}
-
-internal enum AirPlayActionKind
-{
-    None,
-    Start,
-    Stop
 }
 
 public readonly record struct ShortcutFeedback(string IconGlyph, string Message);

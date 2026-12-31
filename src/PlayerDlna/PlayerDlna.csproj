@@ -37,11 +37,6 @@
              Link="tools\ffmpeg\ffmpeg.exe"
              CopyToOutputDirectory="PreserveNewest"
              Condition="'$(PlayerDlnaCopyLocalSidecars)' == 'true' and Exists('..\..\third_party\ffmpeg-static\ffmpeg.exe')" />
-    <Content Include="..\..\third_party\uxplay\**\*"
-             Exclude="..\..\third_party\uxplay\README.md;..\..\third_party\uxplay\.gitkeep;..\..\third_party\uxplay\compile_commands.json"
-             Link="tools\uxplay\%(RecursiveDir)%(Filename)%(Extension)"
-             CopyToOutputDirectory="PreserveNewest"
-             Condition="'$(PlayerDlnaCopyLocalSidecars)' == 'true' and Exists('..\..\third_party\uxplay\uxplay-windows.exe')" />
   </ItemGroup>
 
 </Project>

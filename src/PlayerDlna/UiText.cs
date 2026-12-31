@@ -69,9 +69,6 @@ internal static class UiText
     public static string WelcomeSubtitleSuffix => UseSimplifiedChinese
         ? " 开始投屏播放"
         : " in your device's cast menu to start playing";
-    public static string WelcomeProtocolHint => UseSimplifiedChinese
-        ? "支持 DLNA / AirPlay 无线投屏"
-        : "Supports DLNA & AirPlay casting";
     public static string WelcomeDlnaOnlyHint => UseSimplifiedChinese
         ? "支持 DLNA 无线投屏"
         : "Supports DLNA casting";
@@ -88,9 +85,6 @@ internal static class UiText
     public static string WaitingForNetwork => UseSimplifiedChinese ? "等待网络恢复..." : "Waiting for network...";
     public static string StreamUrl => UseSimplifiedChinese ? "媒体地址" : "Stream URL";
     public static string Metadata => UseSimplifiedChinese ? "元数据" : "Metadata";
-    public static string AirPlayControl => UseSimplifiedChinese ? "AirPlay 控制" : "AirPlay Control";
-    public static string StartAirPlay => UseSimplifiedChinese ? "启动 AirPlay" : "Start AirPlay";
-    public static string StopAirPlay => UseSimplifiedChinese ? "停止 AirPlay" : "Stop AirPlay";
     public static string Log => UseSimplifiedChinese ? "日志" : "Log";
 
     public static string NotStarted => UseSimplifiedChinese ? "未启动" : "Not started";
@@ -105,7 +99,6 @@ internal static class UiText
     public static string Ended => UseSimplifiedChinese ? "播放结束" : "Ended";
     public static string PlaybackError => UseSimplifiedChinese ? "播放错误" : "Playback error";
     public static string Running => UseSimplifiedChinese ? "运行中" : "Running";
-    public static string Unavailable => UseSimplifiedChinese ? "不可用" : "Unavailable";
     public static string NotFound => UseSimplifiedChinese ? "未找到" : "Not found";
 
     public static string Diagnostics => UseSimplifiedChinese ? "诊断" : "Diagnostics";
@@ -162,69 +155,4 @@ internal static class UiText
         DmrServiceState.WaitingForNetwork => WaitingForNetwork,
         _ => NotStarted
     };
-
-    public static string AirPlayControlsAvailable => UseSimplifiedChinese
-        ? "AirPlay 控制可在此处用于诊断。"
-        : "AirPlay controls are available here for diagnostics.";
-
-    public static string BonjourServiceRequiredTitle => UseSimplifiedChinese
-        ? "需要 Bonjour 服务"
-        : "Bonjour Service Required";
-
-    public static string BonjourServiceRequiredMessage => UseSimplifiedChinese
-        ? "iPhone 相册和系统隔空播放需要 Bonjour/mDNS 服务。当前未检测到正在运行的 Bonjour 服务。\n\n是否继续启动 AirPlay 并打开 Bonjour 安装/启动提示？"
-        : "iPhone Photos and system AirPlay require Bonjour/mDNS discovery. A running Bonjour service was not detected.\n\nDo you want to continue starting AirPlay and open the Bonjour install/start prompt?";
-
-    public static string BonjourServiceRequiredStatus => UseSimplifiedChinese
-        ? "需要 Bonjour 服务"
-        : "Bonjour service required";
-
-    public static string BonjourServiceSkipped => UseSimplifiedChinese
-        ? "已跳过 AirPlay 启动：需要 Bonjour/mDNS 服务。"
-        : "AirPlay start skipped: Bonjour/mDNS service is required.";
-
-    public static string StartAirPlayRequested => UseSimplifiedChinese
-        ? "已请求启动 AirPlay..."
-        : "Start AirPlay requested...";
-
-    public static string StopAirPlayRequested => UseSimplifiedChinese
-        ? "已请求停止 AirPlay..."
-        : "Stop AirPlay requested...";
-
-    public static string StartAirPlayRequestedWithStatus(string status) => UseSimplifiedChinese
-        ? $"已请求启动 AirPlay: {status}"
-        : $"Start AirPlay requested: {status}";
-
-    public static string StopAirPlayRequestedWithStatus(string status) => UseSimplifiedChinese
-        ? $"已请求停止 AirPlay: {status}"
-        : $"Stop AirPlay requested: {status}";
-
-    public static string AirPlayUnavailable(string executableName) => UseSimplifiedChinese
-        ? $"AirPlay 不可用: 需要完整的 UxPlay 运行时。"
-        : $"AirPlay unavailable: a complete UxPlay runtime is required.";
-
-    public static string StartAirPlayFailed(string message) => UseSimplifiedChinese
-        ? $"AirPlay 启动失败: {message}"
-        : $"Start AirPlay failed: {message}";
-
-    public static string LocalizeAirPlayStatus(string status)
-    {
-        if (!UseSimplifiedChinese || string.IsNullOrWhiteSpace(status))
-            return status;
-
-        if (status.Equals("Running", StringComparison.OrdinalIgnoreCase))
-            return Running;
-        if (status.Equals("Not started", StringComparison.OrdinalIgnoreCase))
-            return NotStarted;
-        if (status.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
-            return Stopped;
-        if (status.Equals("Unavailable", StringComparison.OrdinalIgnoreCase))
-            return Unavailable;
-        if (status.Equals("Start failed", StringComparison.OrdinalIgnoreCase))
-            return StartFailed;
-        if (status.StartsWith("Stopped (", StringComparison.OrdinalIgnoreCase))
-            return status.Replace("Stopped", Stopped, StringComparison.OrdinalIgnoreCase);
-
-        return status;
-    }
 }

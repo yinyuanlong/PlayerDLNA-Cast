@@ -268,18 +268,8 @@
                                                        VerticalAlignment="Center"/>
                                             <TextBlock FontSize="13"
                                                        Foreground="#8F99A8"
-                                                       VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="{x:Static local:UiText.WelcomeDlnaOnlyHint}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsAirPlayAvailable}" Value="True">
-                                                                <Setter Property="Text" Value="{x:Static local:UiText.WelcomeProtocolHint}"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
+                                                       VerticalAlignment="Center"
+                                                       Text="{x:Static local:UiText.WelcomeDlnaOnlyHint}"/>
                                         </StackPanel>
                                     </Border>
 

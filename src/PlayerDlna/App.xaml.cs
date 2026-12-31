@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Windows;
-using PlayerDlna.AirPlay;
 using PlayerDlna.Dlna;
 using PlayerDlna.Playback;
 using PlayerDlna.ViewModels;
@@ -14,7 +13,6 @@ public partial class App : Application
 
     private DmrDevice? _device;
     private VlcPlayerHost? _playerHost;
-    private AirPlaySidecarService? _airPlaySidecar;
     private AppSettingsStore? _settingsStore;
     private FileLog? _fileLog;
     private SingleInstanceGuard? _singleInstance;
@@ -47,13 +45,11 @@ public partial class App : Application
         _playerHost = new VlcPlayerHost(initialSettings.Volume);
         _playerHost.UpdatePlaybackProfile(AppSettingsStore.ParsePlaybackProfile(initialSettings.PlaybackProfile));
         _ = _playerHost.InitializeAsync();
-        _airPlaySidecar = new AirPlaySidecarService();
 
         if (_fileLog is not null)
         {
             _device.Log += WriteLog;
             _playerHost.Log += WriteLog;
-            _airPlaySidecar.Log += WriteLog;
         }
         _playerHost.ProgressUpdated += snapshot => _device.UpdatePlaybackProgress(snapshot);
 
@@ -83,7 +79,6 @@ public partial class App : Application
         var viewModel = new MainViewModel(
             _device,
             _playerHost,
-            _airPlaySidecar,
             _settingsStore,
             mainWindow.ToggleFullscreen);
 
@@ -111,7 +106,6 @@ public partial class App : Application
         FlushPendingVolumeSave();
 
         _playerHost?.Dispose();
-        _airPlaySidecar?.Dispose();
         _device?.Dispose();
         _fileLog?.Dispose();
         _singleInstance?.Dispose();
