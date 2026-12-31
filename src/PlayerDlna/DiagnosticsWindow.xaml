@@ -3,87 +3,181 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:PlayerDlna"
         Title="{x:Static local:UiText.DiagnosticsTitle}"
-        Height="440"
-        Width="720"
-        MinHeight="360"
-        MinWidth="560"
+        Width="560"
+        SizeToContent="Height"
+        MinHeight="300"
+        MinWidth="480"
+        ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="#F2F2F2"
+        Background="#10141C"
         ShowInTaskbar="False"
         Icon="pack://application:,,,/Assets/AppIcon.ico">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="14">
+    <!-- Mirrors the 网络与诊断 card on the product page, using the settings window's
+         dark stage / card / field conventions. -->
+    <Window.Resources>
+        <Style x:Key="MiniButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#232A36"/>
+            <Setter Property="BorderBrush" Value="#343F52"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#EEF2F7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#2D3748"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#4D607C"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#1B212C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FieldBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="#12161E"/>
+            <Setter Property="BorderBrush" Value="#273040"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12,8"/>
+        </Style>
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="#6E7A8C"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="#181C24"
+            BorderBrush="#2C3546"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="18"
+            Margin="14">
+        <StackPanel>
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Static local:UiText.Diagnostics}"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF"/>
+                <TextBlock Grid.Column="1"
+                           Text="{x:Static local:UiText.DiagnosticsBadgeAutoRecover}"
+                           FontSize="11"
+                           Foreground="#66BB6A"
+                           VerticalAlignment="Center"/>
+            </Grid>
 
-            <Border Background="#E8F5E9" CornerRadius="4" Padding="12" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="{x:Static local:UiText.DiagnosticsService}" FontWeight="Bold" FontSize="14" Margin="0,0,0,6"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="110"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static local:UiText.NameLabel}" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DeviceName, Mode=OneWay}" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{x:Static local:UiText.StatusLabel}" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ServiceState, Mode=OneWay}"/>
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{x:Static local:UiText.DiagnosticsEndpoint}" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Endpoint, Mode=OneWay}" FontFamily="Consolas" TextWrapping="Wrap"/>
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{x:Static local:UiText.DiagnosticsTransport}" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding TransportState, Mode=OneWay}"/>
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{x:Static local:UiText.DiagnosticsMedia}" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CurrentUrl, Mode=OneWay}" FontFamily="Consolas" TextWrapping="Wrap"/>
-                    </Grid>
-                </StackPanel>
+            <TextBlock Text="{x:Static local:UiText.DiagnosticsEndpoint}"
+                       Style="{StaticResource FieldLabelStyle}"/>
+            <Border Style="{StaticResource FieldBorderStyle}" Margin="0,0,0,12">
+                <TextBlock Text="{Binding Endpoint, Mode=OneWay}"
+                           FontFamily="Consolas"
+                           FontSize="12.5"
+                           Foreground="#D6DCE5"
+                           TextWrapping="Wrap"/>
             </Border>
 
-            <Border Background="#FFF9C4" CornerRadius="4" Padding="12" Margin="0,0,0,10">
-                <StackPanel>
-                    <TextBlock Text="{x:Static local:UiText.DiagnosticsFirewall}" FontWeight="Bold" FontSize="14" Margin="0,0,0,6"/>
-                    <TextBlock Text="{Binding FirewallStatus, Mode=OneWay}" TextWrapping="Wrap"/>
-                    <Button Content="{x:Static local:UiText.FirewallFix}"
-                            Command="{Binding FixFirewallCommand}"
-                            Width="140"
-                            Height="30"
-                            Margin="0,8,0,0"
-                            HorizontalAlignment="Left">
-                        <Button.Style>
-                            <Style TargetType="Button">
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static local:UiText.DiagnosticsDevice}" FontSize="11.5" Foreground="#6E7A8C" Margin="0,2"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DeviceName, Mode=OneWay}" FontSize="12.5" Foreground="#D6DCE5" Margin="0,2" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="{x:Static local:UiText.DiagnosticsService}" FontSize="11.5" Foreground="#6E7A8C" Margin="0,2"/>
+                <TextBlock Grid.Row="0" Grid.Column="4" Text="{Binding ServiceState, Mode=OneWay}" FontSize="12.5" Foreground="#D6DCE5" Margin="0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{x:Static local:UiText.DiagnosticsTransport}" FontSize="11.5" Foreground="#6E7A8C" Margin="0,6,0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TransportState, Mode=OneWay}" FontSize="12.5" Foreground="#D6DCE5" Margin="0,6,0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="{x:Static local:UiText.DiagnosticsPlayer}" FontSize="11.5" Foreground="#6E7A8C" Margin="0,6,0,2"/>
+                <TextBlock Grid.Row="1" Grid.Column="4" Text="{Binding PlayerState, Mode=OneWay}" FontSize="12.5" Foreground="#D6DCE5" Margin="0,6,0,2"/>
+            </Grid>
+
+            <TextBlock Text="{x:Static local:UiText.DiagnosticsMedia}"
+                       Style="{StaticResource FieldLabelStyle}"/>
+            <Border Style="{StaticResource FieldBorderStyle}" Margin="0,0,0,12">
+                <TextBlock Text="{Binding CurrentUrl, Mode=OneWay}"
+                           FontFamily="Consolas"
+                           FontSize="12.5"
+                           Foreground="#D6DCE5"
+                           TextWrapping="Wrap"/>
+            </Border>
+
+            <TextBlock Text="{Binding FirewallStatus, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,12">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="12.5"/>
+                        <Setter Property="Foreground" Value="#66BB6A"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding FirewallOk, Mode=OneWay}" Value="False">
+                                <Setter Property="Foreground" Value="#FFB300"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <Button Content="{x:Static local:UiText.FirewallFix}"
+                    Command="{Binding FixFirewallCommand}"
+                    Margin="0,0,0,12"
+                    HorizontalAlignment="Left">
+                <Button.Style>
+                    <Style BasedOn="{StaticResource MiniButtonStyle}" TargetType="Button">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding FirewallOk, Mode=OneWay}" Value="False">
                                 <Setter Property="Visibility" Value="Visible"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding FirewallOk}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                </StackPanel>
-            </Border>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
 
-            <StackPanel Orientation="Horizontal" Margin="0,2,0,10">
+            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                 <Button Content="{x:Static local:UiText.DiagnosticsRefresh}"
                         Command="{Binding RefreshCommand}"
-                        Width="90" Height="30"/>
-                <Button Content="{x:Static local:UiText.DiagnosticsExport}"
-                        Command="{Binding ExportDiagnosticsCommand}"
-                        Width="120" Height="30" Margin="10,0,0,0"/>
+                        Style="{StaticResource MiniButtonStyle}"
+                        Width="90"/>
                 <Button Content="{x:Static local:UiText.DiagnosticsOpenLogs}"
                         Command="{Binding OpenLogFolderCommand}"
-                        Width="130" Height="30" Margin="10,0,0,0"/>
+                        Style="{StaticResource MiniButtonStyle}"
+                        Width="120"
+                        Margin="10,0,0,0"/>
+                <Button Content="{x:Static local:UiText.DiagnosticsExport}"
+                        Command="{Binding ExportDiagnosticsCommand}"
+                        Style="{StaticResource MiniButtonStyle}"
+                        Width="120"
+                        Margin="10,0,0,0"/>
             </StackPanel>
 
             <TextBlock Text="{Binding ExportStatus, Mode=OneWay}"
-                       Foreground="#1565C0"
+                       Foreground="#6E7A8C"
                        TextWrapping="Wrap"
                        FontFamily="Consolas"
-                       FontSize="11"/>
+                       FontSize="11"
+                       Margin="0,12,0,0"/>
         </StackPanel>
-    </ScrollViewer>
+    </Border>
 </Window>

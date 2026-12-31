@@ -134,6 +134,9 @@ internal static class UiText
     public static string DiagnosticsEndpoint => UseSimplifiedChinese ? "监听地址" : "Listening at";
     public static string DiagnosticsTransport => UseSimplifiedChinese ? "传输状态" : "Transport state";
     public static string DiagnosticsMedia => UseSimplifiedChinese ? "当前媒体" : "Current media";
+    public static string DiagnosticsDevice => UseSimplifiedChinese ? "设备名" : "Device name";
+    public static string DiagnosticsPlayer => UseSimplifiedChinese ? "播放器状态" : "Player state";
+    public static string DiagnosticsBadgeAutoRecover => UseSimplifiedChinese ? "自动恢复已启用" : "Auto-recovery enabled";
     public static string DiagnosticsFirewall => UseSimplifiedChinese ? "防火墙" : "Firewall";
     public static string FirewallOk => UseSimplifiedChinese
         ? "已放行本程序的入站连接。"
